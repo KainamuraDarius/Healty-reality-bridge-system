@@ -121,7 +121,7 @@ function kycDocSlotHtml(slot){
     </div>
     <div class="row-actions">
       ${doc ? `<button type="button" class="btn small secondary" data-kyc-view="${doc.id}">${icon('eye')} View</button>` : ''}
-      <label class="btn small ${doc ? 'secondary' : 'cta'}" for="kyDoc_${slot.id}">${icon('upload')} ${doc ? 'Replace' : 'Upload'}</label>
+      <label class="btn small ${doc || !slot.required ? 'secondary' : ''}" for="kyDoc_${slot.id}">${icon('upload')} ${doc ? 'Replace' : 'Upload'}</label>
       <input type="file" id="kyDoc_${slot.id}" data-kyc-doc="${slot.id}" accept="image/*,application/pdf,.pdf" hidden>
     </div>
   </li>`;

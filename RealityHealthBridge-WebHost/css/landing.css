@@ -30,7 +30,7 @@ html[data-theme="dark"] .lp{
 .lp-skip:focus{ top: 12px; }
 
 /* buttons used on the page */
-.btn.lp-btn-accent{ --btn-bg: var(--lp-accent); --btn-fg: #fff; --btn-bd: var(--lp-accent); --btn-hover: var(--lp-accent-hover); box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--lp-accent) 70%, transparent); }
+.btn.lp-btn-accent{ --btn-bg: var(--lp-accent); --btn-fg: #fff; --btn-bd: var(--lp-accent); --btn-hover: var(--lp-accent-hover); }
 .btn.lp-btn-glass{ --btn-bg: rgba(255,255,255,.07); --btn-fg: #fff; --btn-bd: rgba(255,255,255,.28); --btn-hover: rgba(255,255,255,.14); }
 .lp-cta .btn .ic{ width: 18px; height: 18px; transition: transform .2s var(--ease); }
 .lp-cta .btn:hover .ic{ transform: translateX(3px); }
