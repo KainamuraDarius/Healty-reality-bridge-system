@@ -20,7 +20,7 @@ This manual is for the person who looks after the live system. You do not need t
 2. [Logins and secret settings you need](#2-logins-and-secret-settings-you-need)
 3. [Golden rules](#3-golden-rules)
 4. [Regular jobs (weekly / monthly)](#4-regular-jobs)
-5. [Putting an update live, step by step](#5-putting-an-update-live)
+5. [Putting an update live, step by step](#5-putting-an-update-live) (5.1 [Making the update zips yourself](#51-making-the-update-zips-yourself))
 6. [Database updates](#6-database-updates)
 7. [Backups and restoring](#7-backups-and-restoring)
 8. [Everyday tasks in RHS Admin](#8-everyday-tasks-in-rhs-admin)
@@ -136,20 +136,116 @@ Before you start, have:
 - the list of **database update files** (`update-N-….sql`) to run, if any
 - the **release notes**: what changed and how to check it
 
-If the developer gave you these, go to step 2. If you only have the code (for example from GitHub), make the zips yourself:
+If the developer gave you these, go to step 2. If you only have the code, make the zips yourself with **section 5.1** below, then come back to step 2.
 
-1. On a Linux or Mac computer with the repository, open a terminal in the repository folder.
-2. Run:
-   ```bash
-   git pull
-   tools/make-update-zips.sh
-   ```
-   This compares the code with the version that is live: the newest git tag called `deployed-…` (see step 8). You can also give it the version yourself, e.g. `tools/make-update-zips.sh deployed-2026-11-27`.
-3. It creates the two zips in the repository folder and prints:
-   - which files are in each zip
-   - which **database updates** to run
-   - which files were **deleted** (remove those from the server by hand, if they are website files)
-   - which **settings files** changed (they are never zipped, so change them by hand on the server)
+### 5.1 Making the update zips yourself
+
+The script `tools/make-update-zips.sh` finds every file that changed since the version that is live and packs them into two zips: one for the app, one for the admin site. It **never** includes the settings files (passwords and keys), the `.sql` files or the `.md` manuals.
+
+It compares with the newest git tag named `deployed-…`. That tag marks "this is what is on the server now", and you set it at the end of every update (step 8). **If the tag is missing or old, the zips are wrong**, so never skip step 8.
+
+#### One-time setup
+
+Do this once per computer.
+
+**Linux (Ubuntu / Debian) or the Linux terminal on Windows (WSL):**
+```bash
+sudo apt update && sudo apt install -y git zip      # the two programs the script needs
+git clone <the GitHub address of the repository> ~/pharma   # skip if the folder is already there
+cd ~/pharma
+chmod +x tools/make-update-zips.sh                  # allow the script to run
+git config user.name  "Your Name"                   # shown on your commits
+git config user.email "you@example.com"
+```
+
+**Mac:** git and zip are already there. Run only the `git clone`, `cd`, `chmod` and `git config` lines.
+
+**Windows:** plain Command Prompt cannot run the script. Install **WSL** once (PowerShell as administrator: `wsl --install`, restart, open "Ubuntu" from the Start menu) and follow the Linux lines above inside it. Your Windows files are under `/mnt/c/...` in WSL; for example, the Downloads folder is `/mnt/c/Users/<you>/Downloads`.
+
+#### Every time: build the zips
+
+Copy and paste, one block at a time:
+
+```bash
+# 1. Go to the repository and get the latest code
+cd ~/pharma
+git status                       # should say "nothing to commit"; if not, see "Saving your own changes" below
+git pull                         # only if the code is on GitHub
+
+# 2. Check which version the server has (the newest one is used)
+git tag --list 'deployed-*' --sort=-creatordate | head -n 3
+
+# 3. Build the zips
+tools/make-update-zips.sh
+```
+
+The script prints something like:
+```
+Comparing with: deployed-2026-12-04
+
+APP  -> rhb-update-17.zip  (extract into /public_html/hrb.truehome.com.ug)
+   js/pages/dashboard.js
+   ...
+ADMIN -> rhs-admin-update-11.zip  (extract into /public_html/bhr-admin.truehome.com.ug)
+   pharmacy.php
+
+DATABASE UPDATES to run in phpMyAdmin (read the top of each file for before/after):
+   RealityHealthBridge-WebHost/database/update-9-....sql
+```
+
+How to read it:
+
+| The script says | What to do |
+|---|---|
+| `APP -> rhb-update-N.zip` | Upload this zip to the app folder (step 5) |
+| `ADMIN -> rhs-admin-update-N.zip` | Upload this zip to the admin folder (step 5) |
+| `APP: nothing changed` / `ADMIN: nothing changed` | No zip was made for that site. Nothing to upload there |
+| `DATABASE UPDATES …` | Run these `.sql` files in phpMyAdmin, before or after the files as each file says at its top (steps 4 and 6) |
+| `NOT in the zips (settings files …)` | A settings file changed. Change it **by hand** on the server (section 2); never upload it |
+| `DELETED since …` | These files were removed from the code. Delete them on the server with File Manager if they are website files |
+
+The zips are made in the repository folder (`~/pharma`). On WSL, copy them to Windows to upload from your browser:
+```bash
+cp ~/pharma/rhb-update-*.zip ~/pharma/rhs-admin-update-*.zip /mnt/c/Users/<you>/Downloads/
+```
+
+#### Check a zip before uploading (optional, recommended)
+
+```bash
+unzip -l rhb-update-17.zip           # lists the files inside
+unzip -l rhs-admin-update-11.zip
+```
+The paths must start **directly** with `api/`, `js/`, `css/`, `app/`, `index.html` and so on, never with `RealityHealthBridge-WebHost/` or `RHS-Admin/`. The script makes them correctly; this check only catches a zip made by hand. There must be **no** `config.php`, `payment-config.php` or `config.js` inside.
+
+#### Building again
+
+Each run makes the **next number**, so old zips are never overwritten. If you fix something and build again **before uploading**, delete the unused zips first so you don't upload the wrong one:
+```bash
+rm ~/pharma/rhb-update-17.zip ~/pharma/rhs-admin-update-11.zip
+tools/make-update-zips.sh
+```
+
+#### Saving your own changes
+
+If you changed files yourself, save them in git before (or after) building, so they can be undone later:
+```bash
+git status                                   # what changed
+git add -A
+git commit -m "Short description of the change"
+git push                                     # if you use GitHub
+```
+The script also packs saved files that are not committed yet, but always commit before the update goes live.
+
+#### Problems
+
+| Message | Fix |
+|---|---|
+| `Permission denied` | `chmod +x tools/make-update-zips.sh`, then run it again |
+| `zip: command not found` | `sudo apt install -y zip` |
+| `Which version is live? Give a git tag or commit` | No `deployed-…` tag yet. Give the last live version yourself: `tools/make-update-zips.sh deployed-2026-11-27` |
+| `Unknown git version: …` | The tag is not on this computer: `git fetch --tags`, then run it again |
+| `fatal: not a git repository` | You are in the wrong folder: `cd ~/pharma` |
+| The zips contain far more files than you changed | The `deployed-…` tag is old (someone skipped step 8). Give the right version: `tools/make-update-zips.sh <tag or commit that is live>` |
 
 ### Step 2: Choose a quiet time
 
@@ -199,12 +295,15 @@ Only if step 4 left any (section 6.2).
 ### Step 8: Record it
 
 1. Add a line to [Release history](#13-release-history) below: date, zips, database updates, who did it.
-2. Mark the live version in git, so the next update zip only contains newer changes. In the repository folder:
+2. Mark the live version in git, so the next update zip only contains newer changes. Do this **only after** step 7 shows it works. In the repository folder:
    ```bash
-   git add -A && git commit -m "Release <version>: <short description>"   # if not committed yet
-   git tag deployed-$(date +%F)
-   git push && git push --tags
+   cd ~/pharma
+   git add -A && git commit -m "Release <version>: <short description>"   # only if not committed yet
+   git tag deployed-$(date +%F)                                          # e.g. deployed-2026-12-05
+   git push -u origin HEAD && git push --tags                            # if you use GitHub
    ```
+   Two updates on the same day? Add a letter to the second tag: `git tag deployed-$(date +%F)b`.
+3. Delete the zips you uploaded from your computer, or move them to a folder of old updates, so they are not uploaded again by mistake.
 
 ---
 
@@ -384,7 +483,7 @@ Tick these before making the update zips:
 - [ ] Check PHP syntax: `for f in $(git diff --name-only -- '*.php'); do php -l "$f"; done`
 - [ ] Test on a copy, never on the live site.
 - [ ] Update `README.md` if features changed, and add a line to [Release history](#13-release-history).
-- [ ] Make the zips: `tools/make-update-zips.sh`.
+- [ ] Make the zips: `tools/make-update-zips.sh` (section 5.1).
 
 Keep `SHOW_NEAR_EXPIRY_BANNER = true` in `RealityHealthBridge-WebHost/js/app/shell.js`. It shows the warning "your trial / subscription ends in N days" for the last 7 days. If it is ever set to false while testing, set it back to true before the update goes live.
 
@@ -434,7 +533,7 @@ If an update breaks the live system and you cannot fix it quickly:
    git stash                                            # put aside any unsaved work
    git checkout deployed-<previous date>                # the last version that worked
    ~/make-update-zips.sh <the broken version's tag or commit>
-   git checkout main && git stash pop
+   git checkout - && git stash pop                      # back to where you were
    ```
    Note: this zips the files that differ between the two versions, taken from the old version, which is what you want. Files that only exist in the new version stay on the server, and that is harmless.
 2. **Database:** usually **leave it**. Update files only add things, and older code ignores new tables and columns. Restore the backup (section 7.2) only if an update damaged data, and talk to the system owner first: restoring loses everything since the backup.
