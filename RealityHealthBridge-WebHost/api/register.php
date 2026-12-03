@@ -74,7 +74,24 @@ if (privacy_ready() && ($tv = terms_version_from($body['terms_version'] ?? null)
     $facRow['terms_accepted_at'] = now_ms();
     $facRow['terms_accepted_by'] = mb_substr(trim((string)($userRow['full_name'] ?: $userRow['username'])), 0, 200);
 }
+// Verification: a facility that filled in its KYC before this device first got online arrives
+// with it, and waits for RHS like any other submission.
+if (!empty($facRow['kyc_submitted_at'])) $facRow['kyc_status'] = 'submitted';
+else {
+    $facRow['kyc_details'] = null;
+    // A facility that used the app before verification started (moving its records up now) counts
+    // as verified, like the facilities database update 8 marked. Must match KYC_START in the app.
+    if ($facRow['created_at'] < '2026-12-04') {
+        $facRow['kyc_status'] = 'verified';
+        $facRow['kyc_reviewed_at'] = now_ms();
+        $facRow['kyc_reviewed_by'] = 'Registered before verification started';
+    }
+}
 insert_row('facilities', $facRow);
+if (!empty($facRow['kyc_submitted_at'])) {
+    system_audit('facility.kyc_submitted', $facilityId, $facRow['name'], ['type' => $facRow['facility_type']]);
+    kyc_alert_after_reply($facRow, $facRow);
+}
 if ($facRow['license_source'] === 'legacy') system_audit('licence.legacy', $facilityId, $facRow['name'], ['expiry' => $facRow['license_expiry'], 'devices' => $facRow['max_devices']]);
 system_audit('pharmacy.registered', $facilityId, $facRow['name'], ['email' => $facRow['email'], 'location' => $facRow['location']]);
 $userRow['password_hash'] = password_hash($loginKey, PASSWORD_DEFAULT);

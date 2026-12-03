@@ -22,10 +22,10 @@ function viewSalesLog(){
         <button class="pill ${salesLogFilter==='balance'?'active':''}" data-sales-filter="balance" type="button">Owing <span class="pill-count">${withBalance.length}</span></button>
       </div>
     </div>
-    ${salesLogFilter==='balance' && withBalance.length ? alertBox(`Customers owe a total of <strong>${fmt(owed)}</strong> across ${withBalance.length} sale(s). Use <strong>Add payment</strong> when they pay.`, 'info', 'wallet') : ''}
+    ${salesLogFilter==='balance' && withBalance.length ? alertBox(`${isClinic() ? 'Patients' : 'Customers'} owe a total of <strong>${fmt(owed)}</strong> across ${withBalance.length} sale(s). Use <strong>Add payment</strong> when they pay.`, 'info', 'wallet') : ''}
     ${sales.length===0 ? emptyState('Nobody owes anything', 'All sales are fully paid.', 'checkCircle', true) : `
     <div class="table-wrap"><table id="salesLogTable">
-      <thead><tr><th>Date</th><th>Customer</th><th>Items</th><th>Diagnosis</th><th>Sold by</th><th class="num">Total</th><th class="num">Paid</th>${can('finance')?'<th class="num">Profit</th>':''}<th><span class="sr-only">Actions</span></th></tr></thead>
+      <thead><tr><th>Date</th><th>${personWord()}</th><th>Items</th><th>Diagnosis</th><th>Sold by</th><th class="num">Total</th><th class="num">Paid</th>${can('finance')?'<th class="num">Profit</th>':''}<th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>
       ${sales.map(s=>{
         const profit = s.items.reduce((x,it)=>x+(it.unitPrice-it.cost)*it.qty,0);
@@ -62,7 +62,7 @@ function openEditSaleModal(saleId){
     <h2>Edit sale</h2>
     <p>Changing quantities returns or re-deducts stock automatically. Sold on ${fmtDate(sale.date)}.</p>
     <div class="form-grid cols-2">
-      <div class="field"><label for="esBuyer">Customer name</label><input type="text" id="esBuyer" value="${esc(sale.buyer)}"></div>
+      <div class="field"><label for="esBuyer">${personWord()} name</label><input type="text" id="esBuyer" value="${esc(sale.buyer)}"></div>
       <div class="field"><label for="esPatientNo">Patient no.</label><input type="text" id="esPatientNo" value="${esc(sale.patientNo)}"><div class="field-hint">Edit only to correct an error.</div></div>
       <div class="field"><label for="esBuyerContact">Phone</label><input type="text" id="esBuyerContact" value="${esc(sale.buyerContact)}"></div>
       <div class="field"><label for="esDiagnosis">Diagnosis / reason</label><input type="text" id="esDiagnosis" value="${esc(sale.diagnosis)}"></div>

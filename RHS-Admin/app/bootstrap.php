@@ -13,6 +13,7 @@ require_once __DIR__ . '/support_actions.php';
 require_once __DIR__ . '/messaging.php';
 require_once __DIR__ . '/facility_files.php';
 require_once __DIR__ . '/privacy_tools.php';
+require_once __DIR__ . '/facility_types.php';
 
 function config(): array {
     static $cfg = null;

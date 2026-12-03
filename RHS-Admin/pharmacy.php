@@ -15,7 +15,7 @@ $tab = get('tab');
 // After an action, show the tab it belongs to.
 const ACTION_TAB = ['profile' => 'overview', 'stamp' => 'docs', 'doc_add' => 'docs', 'doc_delete' => 'docs', 'renew' => 'licence',
     'trial' => 'licence', 'package' => 'licence', 'suspend' => 'licence', 'unsuspend' => 'licence', 'code' => 'licence',
-    'remove_device' => 'devices', 'reset_user' => 'devices'];
+    'remove_device' => 'devices', 'reset_user' => 'devices', 'kyc_verify' => 'verify', 'kyc_reject' => 'verify', 'kyc_type' => 'verify'];
 
 if (is_post()) {
     require_post_csrf();
@@ -162,6 +162,30 @@ if (is_post()) {
         flash('success', 'Stamp saved. It prints on the facility\'s receipts and reports after their next sync.');
         redirect($self . '#docs');
     }
+    // ---- verification (KYC): the facility submits details + documents from the app; RHS decides here.
+    //      Devices see the decision on their next sync (a rejection sends them back to correct it).
+    if (in_array($do, ['kyc_verify', 'kyc_reject', 'kyc_type'], true) && !kyc_ready()) { flash('error', 'Run database update 8 first.'); redirect($self); }
+    if ($do === 'kyc_verify' || $do === 'kyc_reject') {
+        $note = mb_substr(post('note'), 0, 500);
+        if ($do === 'kyc_reject' && $note === '') { flash('error', 'Write what the facility must correct. They see it in the app.'); redirect($self . '#decide'); }
+        if ($do === 'kyc_verify' && ($f['facility_type'] ?? '') === '') { flash('error', 'Set the facility type before verifying.'); redirect($self . '#decide'); }
+        $me = current_admin();
+        change_facility($f['id'], ['kyc_status' => $do === 'kyc_verify' ? 'verified' : 'rejected', 'kyc_note' => $note,
+            'kyc_reviewed_at' => now_ms_utc(), 'kyc_reviewed_by' => mb_substr((string)(($me['full_name'] ?? '') ?: ($me['email'] ?? 'RHS')), 0, 200)], false);
+        audit($do === 'kyc_verify' ? 'facility.kyc_verified' : 'facility.kyc_rejected', $f['id'], $name, $note !== '' ? ['note' => $note] : []);
+        flash('success', $do === 'kyc_verify' ? "$name is verified. Their devices show it on their next sync."
+            : "$name was asked to correct its registration. Their super admin sees your note in the app and must resubmit.");
+        redirect($self);
+    }
+    if ($do === 'kyc_type') {
+        $t = post('facility_type');
+        if (!array_key_exists($t, FACILITY_TYPE_LABELS)) { flash('error', 'Choose a facility type.'); redirect($self); }
+        change_facility($f['id'], ['facility_type' => $t, 'profile_updated_at' => now_ms_utc()], false);
+        audit('facility.type', $f['id'], $name, ['from' => facility_type_name($f['facility_type'] ?? ''), 'to' => facility_type_name($t)]);
+        flash('success', 'Facility type changed to ' . facility_type_name($t) . '.');
+        redirect($self);
+    }
+
     // ---- operational certificates
     if ($do === 'doc_add') {
         $tmp = upload_ok('doc');
@@ -228,13 +252,17 @@ $a->execute($fid); $history = $a->fetchAll();
 $activeDevices = count(array_filter($devices, fn($x) => !$x['deleted']));
 $docCount = count(facility_documents($f['id']) ?? []);
 $userCount = count(array_filter($users, fn($x) => !$x['deleted']));
+$kycOn = kyc_ready();
+[$kycLbl, $kycTone] = $kycOn ? kyc_status_info($f) : ['', ''];
 $tabs = [
     'overview' => ['Overview', 'grid', null],
+    'verify'   => ['Verification', 'shield', $kycOn && ($f['kyc_status'] ?? '') === 'submitted' ? 'to review' : null],
     'licence'  => ['Licence & billing', 'card', null],
     'docs'     => ['Stamp & certificates', 'stamp', $docCount],
     'devices'  => ['Devices & logins', 'device', null],
     'history'  => ['History', 'history', null],
 ];
+if (!$kycOn) unset($tabs['verify']);
 if (!isset($tabs[$tab])) $tab = 'overview';
 $tabUrl = fn(string $t) => 'pharmacy.php?id=' . urlencode($f['id']) . ($t === 'overview' ? '' : '&tab=' . $t);
 $phone = preg_replace('/[^\d+]/', '', (string)$f['contact']);
@@ -249,7 +277,7 @@ layout_start($name, 'pharmacies.php', ['back' => ['All facilities', 'pharmacies.
   <div>
     <h1 class="fac-name"><?= h($name) ?></h1>
     <p><?= h($f['location'] ?: '—') ?><?= $f['contact'] ? ' · ' . h($f['contact']) : '' ?><?= $f['email'] ? ' · ' . h($f['email']) : '' ?></p>
-    <div class="badges"><?= badge($lbl, $tone) ?><?= $f['license_tier'] ? badge(package_label($f['license_tier']) . ' · ' . (int)$f['max_devices'] . ' devices', 'info') : '' ?><?= $f['license_expiry'] ? badge(($f['license_expiry'] < $today ? 'ended ' : 'ends ') . show_date($f['license_expiry'])) : '' ?><?= $f['suspended'] ? badge('Suspended', 'danger') : '' ?></div>
+    <div class="badges"><?php if ($kycOn): ?><?= badge(facility_type_name($f['facility_type'] ?? ''), 'info') ?><a href="<?= h($tabUrl('verify')) ?>"><?= badge($kycLbl, $kycTone) ?></a><?php endif; ?><?= badge($lbl, $tone) ?><?= $f['license_tier'] ? badge(package_label($f['license_tier']) . ' · ' . (int)$f['max_devices'] . ' devices', 'info') : '' ?><?= $f['license_expiry'] ? badge(($f['license_expiry'] < $today ? 'ended ' : 'ends ') . show_date($f['license_expiry'])) : '' ?><?= $f['suspended'] ? badge('Suspended', 'danger') : '' ?></div>
   </div>
   <div class="page-actions">
     <?php if ($phone): ?><a class="btn secondary" href="tel:<?= h($phone) ?>"><?= icon('phone') ?>Call</a><?php endif; ?>
@@ -286,6 +314,8 @@ layout_start($name, 'pharmacies.php', ['back' => ['All facilities', 'pharmacies.
   <?php if (!empty($f['logo']) && str_starts_with($f['logo'], 'data:image/')): ?><img class="fac-logo" src="<?= h($f['logo']) ?>" alt="Logo"><?php endif; ?>
   <dl class="facts">
     <dt>Name</dt><dd><?= h($name) ?><?= $f['slogan'] ? '<span class="sub">' . h($f['slogan']) . '</span>' : '' ?></dd>
+    <?php if ($kycOn): ?><dt>Type</dt><dd><?= h(facility_type_name($f['facility_type'] ?? '')) ?></dd>
+    <dt>Verification</dt><dd><a href="<?= h($tabUrl('verify')) ?>"><?= badge($kycLbl, $kycTone) ?></a></dd><?php endif; ?>
     <dt>Location</dt><dd><?= h($f['location'] ?: '—') ?></dd>
     <dt>Phone</dt><dd><?= h($f['contact'] ?: '—') ?></dd>
     <dt>Email</dt><dd><?= h($f['email'] ?: '—') ?></dd>
@@ -426,6 +456,85 @@ layout_start($name, 'pharmacies.php', ['back' => ['All facilities', 'pharmacies.
     <p class="hint">Their records stay safe. The app opens again as soon as you lift it.</p>
   <?php endif; ?>
 </section>
+<?php elseif ($tab === 'verify'):
+  $kd = kyc_details_of($f);
+  $byType = [];
+  foreach (facility_documents($f['id']) ?? [] as $doc) if (!empty($doc['doc_type'])) $byType[$doc['doc_type']][] = $doc;
+  $required = kyc_required_docs($f['facility_type'] ?? '');
+  $kst = $f['kyc_status'] ?? '';
+?>
+<section class="panel kyc-status <?= h($kycTone) ?>">
+  <h2><?= icon('shield') ?>Verification</h2>
+  <dl class="facts">
+    <dt>Status</dt><dd><?= badge($kycLbl, $kycTone) ?></dd>
+    <dt>Type</dt><dd><?= h(facility_type_name($f['facility_type'] ?? '')) ?></dd>
+    <dt>Submitted</dt><dd><?= !empty($f['kyc_submitted_at']) ? h(show_time($f['kyc_submitted_at'])) : '<span class="subtle">not yet</span>' ?></dd>
+    <?php if (!empty($f['kyc_reviewed_at'])): ?><dt>Reviewed</dt><dd><?= h(show_time($f['kyc_reviewed_at'])) ?><span class="sub"><?= h($f['kyc_reviewed_by']) ?></span></dd><?php endif; ?>
+    <?php if (($f['kyc_note'] ?? '') !== ''): ?><dt><?= $kst === 'rejected' ? 'Asked to correct' : 'Note' ?></dt><dd><?= h($f['kyc_note']) ?></dd><?php endif; ?>
+  </dl>
+  <?php if ($kst === ''): ?><p class="small muted">The facility has not submitted its registration yet. New facilities can only use the app's registration page until they do.</p><?php endif; ?>
+  <?php if ($kst === 'submitted'): ?><p class="small muted">Check the details and documents below against the licences, then verify the facility or ask it to correct something.</p><?php endif; ?>
+</section>
+<div class="cols">
+<section class="panel">
+  <h2><?= icon('store') ?>Registration details</h2>
+  <?php if (!$kd): ?><div class="empty">No details submitted yet.</div><?php else: ?>
+  <dl class="facts">
+    <?php foreach (KYC_DETAIL_LABELS as $k => $label): ?><dt><?= h($label) ?></dt><dd><?= ($kd[$k] ?? '') !== '' ? h($kd[$k]) : '<span class="subtle">—</span>' ?></dd><?php endforeach; ?>
+  </dl>
+  <?php endif; ?>
+</section>
+<section class="panel">
+  <h2><?= icon('stamp') ?>Documents</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Document</th><th>Added</th><th></th></tr></thead>
+    <tbody>
+    <?php foreach (KYC_DOC_LABELS as $dt => $label): $list = $byType[$dt] ?? []; $doc = $list[0] ?? null; $req = in_array($dt, $required, true); ?>
+      <tr>
+        <td><strong><?= h($label) ?></strong> <?= $req ? badge('Required', $doc ? '' : 'danger') : badge('Optional') ?>
+          <span class="sub small subtle"><?= $doc ? h($doc['file_name'] ?: $doc['title']) . ' · ' . ($doc['mime'] === 'application/pdf' ? 'PDF' : 'Picture') . ' · ' . h(file_size_text((int)$doc['size_bytes'])) . (count($list) > 1 ? ' · ' . (count($list) - 1) . ' older' : '') : 'Not provided' ?></span></td>
+        <td class="small nowrap"><?= $doc ? h(show_time($doc['created_at'], false)) : '—' ?></td>
+        <td class="nowrap"><?php if ($doc): ?>
+          <a class="btn small secondary" href="document.php?f=<?= h(urlencode($f['id'])) ?>&amp;d=<?= h(urlencode($doc['id'])) ?>" target="_blank" rel="noopener">Open</a>
+          <a class="btn small secondary" href="document.php?f=<?= h(urlencode($f['id'])) ?>&amp;d=<?= h(urlencode($doc['id'])) ?>&amp;download=1" download><?= icon('download') ?></a>
+        <?php endif; ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table></div>
+  <p class="small subtle">Other certificates are under <a href="<?= h($tabUrl('docs')) ?>">Stamp &amp; certificates</a>.</p>
+</section>
+</div>
+<section class="panel" id="decide">
+  <h2><?= icon('check') ?>Decision</h2>
+  <div class="cols">
+    <?php if ($kst !== 'verified'): ?>
+    <form method="post" data-confirm="Verify <?= h($name) ?>?">
+      <?= csrf_field() ?><input type="hidden" name="do" value="kyc_verify"><input type="hidden" name="id" value="<?= h($f['id']) ?>">
+      <h3>Verify</h3>
+      <p class="small muted">The details and licences are genuine and match this facility.</p>
+      <div class="field"><label for="kv_note">Note to the facility (optional)</label><input type="text" id="kv_note" name="note" maxlength="500" placeholder="e.g. Please upload your 2027 licence when renewed"></div>
+      <button class="btn" type="submit"><?= icon('check') ?>Verify facility</button>
+    </form>
+    <?php endif; ?>
+    <form method="post" data-confirm="Send <?= h($name) ?> back to correct its registration? Until they resubmit, only their registration page opens.">
+      <?= csrf_field() ?><input type="hidden" name="do" value="kyc_reject"><input type="hidden" name="id" value="<?= h($f['id']) ?>">
+      <h3><?= $kst === 'verified' ? 'Ask for corrections again' : 'Ask for corrections' ?></h3>
+      <p class="small muted">The facility sees your note and must fix and resubmit. <strong>Until then their app opens only the registration page.</strong></p>
+      <div class="field"><label for="kr_note">What must they correct?</label><textarea id="kr_note" name="note" rows="3" maxlength="500" required placeholder="e.g. The operating licence photo is blurred. Upload a clear photo of the whole licence."></textarea></div>
+      <button class="btn danger" type="submit"><?= icon('alert') ?>Ask for corrections</button>
+    </form>
+  </div>
+  <form method="post" class="form-grid4 mt" data-confirm="Change the facility type of <?= h($name) ?>?">
+    <?= csrf_field() ?><input type="hidden" name="do" value="kyc_type"><input type="hidden" name="id" value="<?= h($f['id']) ?>">
+    <div class="field span2"><label for="kt_type">Facility type</label><select id="kt_type" name="facility_type" required>
+      <?php if (($f['facility_type'] ?? '') === ''): ?><option value="" selected disabled>Not chosen yet: choose…</option><?php endif; ?>
+      <?php foreach (FACILITY_TYPE_LABELS as $k => [$label, $kind]): ?><option value="<?= h($k) ?>" <?= ($f['facility_type'] ?? '') === $k ? 'selected' : '' ?>><?= h($label) ?> (<?= $kind === 'clinic' ? 'clinic' : 'medicine outlet' ?>)</option><?php endforeach; ?>
+    </select><div class="hint">Changes their dashboard and wording. They cannot change it themselves once verified.</div></div>
+    <div class="field btn-cell"><button class="btn secondary" type="submit">Change type</button></div>
+  </form>
+</section>
+
 <?php elseif ($tab === 'docs'): ?>
 <section class="panel" id="docs">
   <h2><?= icon('stamp') ?>Stamp &amp; certificates</h2>

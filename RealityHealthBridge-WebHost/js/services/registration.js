@@ -11,7 +11,8 @@ function queueRegistrationEmail(secretCode){
   const id = STATE.settings.identity || {};
   const lic = STATE.settings.license || {};
   const item = {
-    action:'facility_registered', facilityId:id.syncId || uid(), facilityName:id.name, location:id.location,
+    action:'facility_registered', facilityId:id.syncId || uid(), facilityName:id.name,
+    facilityType:facilityTypeLabel(id.facilityType || ''), location:id.location,
     contact:id.contact, email:id.email, secretCode, trialEnds: lic.trial ? lic.expiryDate : '',
     registeredAt:new Date().toISOString()
   };

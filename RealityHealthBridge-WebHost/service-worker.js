@@ -8,7 +8,7 @@
 // The API (api/...) is never cached - the sync talks to the server directly.
 //
 // When you add, rename or remove a file: update PRECACHE below AND bump CACHE_NAME.
-const CACHE_NAME = 'rhb-cache-v27';
+const CACHE_NAME = 'rhb-cache-v28';
 const FONT_CACHE = 'rhb-fonts-v1';
 const NETWORK_TIMEOUT_MS = 4000;
 const SLOW_MODE_MS = 60 * 1000;
@@ -53,6 +53,7 @@ const PRECACHE = [
   './js/domain/finance.js',
   './js/domain/catalog.js',
   './js/domain/facility.js',
+  './js/domain/facility-types.js',
   './js/services/google-drive.js',
   './js/services/backup.js',
   './js/services/sync.js',
@@ -70,6 +71,7 @@ const PRECACHE = [
   './js/components/sales-search.js',
   './js/pages/landing.js',
   './js/pages/auth.js',
+  './js/pages/signup.js',
   './js/pages/facility-setup.js',
   './js/pages/lock-screens.js',
   './js/pages/dashboard.js',
@@ -83,6 +85,7 @@ const PRECACHE = [
   './js/pages/finance.js',
   './js/pages/system.js',
   './js/pages/settings.js',
+  './js/pages/verification.js',
   './js/app/shell.js',
   './js/main.js'
 ];

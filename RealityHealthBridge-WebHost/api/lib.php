@@ -56,6 +56,21 @@ function person_may(array $u, string $perm): bool {
     return $u['role'] === 'owner' && in_array($perm, explode(',', (string)$u['permissions']), true);
 }
 
+// Facility types chosen at sign-up (must match js/domain/facility-types.js and RHS-Admin/app/facility_types.php).
+const FACILITY_TYPES = ['pharmacy', 'drug_shop', 'wholesale', 'vet', 'herbal', 'medical_clinic', 'maternity', 'dental', 'eye', 'medical_centre'];
+// KYC documents a facility uploads for verification (facility_documents.doc_type).
+const KYC_DOC_TYPES = ['operating_licence', 'practising_licence', 'business_registration', 'national_id'];
+// Verification details (kyc_details): a small JSON object of short texts.
+const KYC_DETAIL_KEYS = ['licenceNo', 'district', 'address', 'tin', 'inChargeName', 'inChargeCadre', 'inChargeRegNo', 'inChargePhone'];
+function clean_kyc_details(?string $v): ?string {
+    if ($v === null || $v === '') return null;
+    $o = json_decode($v, true);
+    if (!is_array($o)) return null;
+    $out = [];
+    foreach (KYC_DETAIL_KEYS as $k) if (isset($o[$k]) && is_scalar($o[$k])) $out[$k] = mb_substr(trim((string)$o[$k]), 0, 200);
+    return $out ? json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
+}
+
 // Uploaded files (must match js/components/facility-docs.js).
 const DOC_MIME_TYPES    = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 const DOC_MAX_BYTES     = 2 * 1024 * 1024;   // one certificate file
@@ -100,9 +115,14 @@ function sync_tables(): array {
             'license_updated_at' => 'datetime_null', 'license_source' => ['str', 10], 'license_code' => ['str', 20],
             // Digital stamp: a small picture the facility's main admin uploads; printed on receipts and reports.
             'stamp' => 'text', 'stamp_updated_at' => 'datetime_null',
-            // When the super admin last changed the profile (name, contacts, logo); newest wins.
+            // When the super admin last changed the profile (name, contacts, logo, type); newest wins.
             'profile_updated_at' => 'datetime_null',
+            // Kind of facility (FACILITY_TYPES). Part of the profile; locked once RHS has verified the facility.
+            'facility_type' => ['str', 30],
+            // Verification (KYC): sent by the super admin when they submit; status is set by RHS only.
+            'kyc_details' => 'text', 'kyc_submitted_at' => 'datetime_null',
         ], 'read' => ['suspended' => 'bool', 'suspended_reason' => ['str', 300],
+                       'kyc_status' => ['str', 12], 'kyc_note' => ['str', 500], 'kyc_reviewed_at' => 'datetime_null', 'kyc_reviewed_by' => ['str', 200],
                        // Privacy policy + terms the facility agreed to. Set by the server only (register.php, privacy.php).
                        'terms_version' => ['str', 20], 'terms_accepted_at' => 'datetime_null', 'terms_accepted_by' => ['str', 200]]],
         'users' => ['write' => [
@@ -142,7 +162,7 @@ function sync_tables(): array {
         // Operational certificates / licences of the facility (picture or PDF as a data URL).
         // Kept last: rows are big, so the pull sends only a few at a time (PULL_LIMITS).
         'facility_documents' => ['write' => [
-            'kind' => ['enum', ['certificate']], 'title' => ['str', 200], 'file_name' => ['str', 200],
+            'kind' => ['enum', ['certificate']], 'doc_type' => ['str', 30], 'title' => ['str', 200], 'file_name' => ['str', 200],
             'mime' => ['enum', DOC_MIME_TYPES], 'size_bytes' => 'int', 'data' => 'text',
             'valid_until' => 'date', 'uploaded_by' => ['str', 100],
         ], 'read' => []],
@@ -305,6 +325,11 @@ function normalize_row(string $table, $row, string $facilityId, string $tokenDev
                 break;
         }
     }
+    if ($table === 'facilities') {
+        if (!in_array($out['facility_type'], FACILITY_TYPES, true)) $out['facility_type'] = '';
+        $out['kyc_details'] = clean_kyc_details($out['kyc_details']);
+    }
+    if ($table === 'facility_documents' && !in_array($out['doc_type'], KYC_DOC_TYPES, true)) $out['doc_type'] = '';
     $fileErr = check_file_columns($table, $out);
     if ($fileErr) return [null, $fileErr];
     return [$out, null];
@@ -522,12 +547,21 @@ function system_audit(string $action, ?string $facilityId, string $target, array
 // is newer. REALITY HEALTH SYSTEM can also change it on the admin site (fallback). Any other
 // device that sends a different profile (another admin, an old app version, a phone that was
 // offline) gets the server's profile back.
-const PROFILE_COLS = ['name', 'slogan', 'location', 'contact', 'email', 'logo'];
+const PROFILE_COLS = ['name', 'slogan', 'location', 'contact', 'email', 'logo', 'facility_type'];
+const KYC_COLS = ['kyc_details', 'kyc_submitted_at'];
 
 // Messages for the device that sent this sync (e.g. "that email is taken"), added to the reply.
 $GLOBALS['sync_notices'] = [];
 
 function merge_facility(array $old, array $new, bool $fromSuperAdmin = false): ?array {
+    // Once RHS has verified the facility its type is fixed (RHS can change it on the admin site).
+    $typeRefused = false;
+    // A device never clears the type (an older app version does not know about it).
+    if (($new['facility_type'] ?? '') === '' && ($old['facility_type'] ?? '') !== '') $new['facility_type'] = $old['facility_type'];
+    if (($old['kyc_status'] ?? '') === 'verified' && ($old['facility_type'] ?? '') !== '' && ($new['facility_type'] ?? '') !== $old['facility_type']) {
+        $new['facility_type'] = $old['facility_type'];
+        $typeRefused = true;
+    }
     $profileChanged = false;
     foreach (PROFILE_COLS as $c) {
         if (array_key_exists($c, $new) && (string)($new[$c] ?? '') !== (string)($old[$c] ?? '')) { $profileChanged = true; break; }
@@ -568,15 +602,26 @@ function merge_facility(array $old, array $new, bool $fromSuperAdmin = false): ?
               && (empty($old['stamp_updated_at']) || $new['stamp_updated_at'] > $old['stamp_updated_at']);
     if ($stampWins) system_audit('facility.stamp', $old['id'], (string)$old['name'], ['change' => empty($new['stamp']) ? 'removed' : 'new stamp']);
 
+    // Verification (KYC): the super admin submits (or resubmits after a rejection) with a newer
+    // kyc_submitted_at; the facility then waits for RHS. A verified facility's submission is kept.
+    $kycChanged = false;
+    foreach (KYC_COLS as $c) if ((string)($new[$c] ?? '') !== (string)($old[$c] ?? '')) { $kycChanged = true; break; }
+    $kycWins = $kycChanged && $fromSuperAdmin && !empty($new['kyc_submitted_at'])
+            && (empty($old['kyc_submitted_at']) || $new['kyc_submitted_at'] > $old['kyc_submitted_at'])
+            && ($old['kyc_status'] ?? '') !== 'verified';
+    if ($kycWins) system_audit('facility.kyc_submitted', $old['id'], (string)$old['name'], ['type' => $new['facility_type'] ?? '']);
+
     // A device holding a licence different from the server's (and not newer, or refused) gets the
     // server's licence back by re-stamping the row, so it is sent down on the next pull.
     $restamp = ($licChanged && !$licWins) || ($profileChanged && !$profileWins) || ($stampChanged && !$stampWins)
-            || ($profileWins && $GLOBALS['sync_notices']);
-    if (!$profileWins && !$licWins && !$stampWins && !$restamp) return null;
+            || ($kycChanged && !$kycWins) || $typeRefused || ($profileWins && $GLOBALS['sync_notices']);
+    if (!$profileWins && !$licWins && !$stampWins && !$kycWins && !$restamp) return null;
 
     $out = $profileWins ? $new : array_intersect_key($old, $new);
     foreach (LICENCE_COLS as $c) $out[$c] = $licWins ? ($new[$c] ?? null) : ($old[$c] ?? null);
     foreach (['stamp', 'stamp_updated_at'] as $c) $out[$c] = $stampWins ? ($new[$c] ?? null) : ($old[$c] ?? null);
+    foreach (KYC_COLS as $c) $out[$c] = $kycWins ? ($new[$c] ?? null) : ($old[$c] ?? null);
+    if ($kycWins) { $out['kyc_status'] = 'submitted'; $out['kyc_note'] = ''; kyc_alert_after_reply($old, $new); }
     $out['updated_at'] = max($old['updated_at'], $new['updated_at'], $restamp ? now_ms() : '');
     if ($licWins && $new['license_source'] === 'momo') system_audit('licence.momo', $old['id'], (string)$old['name'], ['expiry' => $new['license_expiry'], 'package' => $new['license_tier']]);
     if ($licWins && $new['license_source'] === 'code') system_audit('licence.code', $old['id'], (string)$old['name'], ['expiry' => $new['license_expiry'], 'package' => $new['license_tier'], 'code' => $new['license_code']]);
@@ -737,12 +782,35 @@ function signup_alert_after_reply(array $fac): void {
     alert_email_after_reply('New facility registered: ' . $name, 'New facility registered',
         "$name has just signed up on Reality Health Bridge.", [
             'Facility'   => $name,
+            'Type'       => facility_type_label($fac['facility_type'] ?? ''),
             'Location'   => alert_clean($fac['location']) ?: '-',
             'Phone'      => alert_clean($fac['contact']) ?: '-',
             'Email'      => alert_clean($fac['email']) ?: '-',
             'Licence'    => alert_licence($fac['license_expiry'] ?? null, !empty($fac['license_trial'])),
             'Registered' => alert_now_local(),
         ], 'Open in RHS Admin', alert_admin_link($fac['id']), 'pharmacy.registered');
+}
+
+function facility_type_label(string $t): string {
+    $labels = ['pharmacy' => 'Pharmacy (retail)', 'drug_shop' => 'Drug shop', 'wholesale' => 'Wholesale pharmacy / distributor',
+        'vet' => 'Veterinary drug shop / agro-vet', 'herbal' => 'Herbal / complementary medicine shop', 'medical_clinic' => 'Medical clinic',
+        'maternity' => 'Maternity home / nursing home', 'dental' => 'Dental clinic', 'eye' => 'Eye clinic', 'medical_centre' => 'Medical centre / polyclinic'];
+    return $labels[$t] ?? 'Not chosen yet';
+}
+
+// A facility sent its verification details and documents: RHS should review them.
+function kyc_alert_after_reply(array $old, array $new): void {
+    if (admin_setting('alert_signups', '1') !== '1') return;
+    $name = alert_clean($new['name'] ?? $old['name']);
+    $again = ($old['kyc_status'] ?? '') === 'rejected';
+    alert_email_after_reply(($again ? 'Verification resubmitted: ' : 'Verification to review: ') . $name, $again ? 'Verification resubmitted' : 'New verification to review',
+        "$name has " . ($again ? 'corrected and resubmitted' : 'submitted') . ' its registration details and documents. Please check them and verify or reject the facility.', [
+            'Facility'  => $name,
+            'Type'      => facility_type_label($new['facility_type'] ?? ($old['facility_type'] ?? '')),
+            'Location'  => alert_clean($new['location'] ?? $old['location']) ?: '-',
+            'Phone'     => alert_clean($new['contact'] ?? $old['contact']) ?: '-',
+            'Submitted' => alert_now_local(),
+        ], 'Review in RHS Admin', ($l = alert_admin_link($old['id'])) ? $l . '&tab=verify' : null, 'facility.kyc_submitted');
 }
 
 // A pharmacy activated or renewed a package from the app (activation code or Mobile Money).

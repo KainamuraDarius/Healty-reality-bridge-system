@@ -22,11 +22,13 @@ const NAV_PRIMARY = ['dashboard','sell','stockin','inventory']; // shown on the 
 const NAV_GROUPS = [['Counter', ['dashboard','sell','stockin']], ['Records', ['inventory','sales','expiry','reports']], ['Manage', ['team','finance','system','settings']]];
 const isOwner = () => !!(session && session.role==='owner');
 // May the logged-in person open this page? Admin-only pages, plus the super admin's ticks (perm).
-const pageAllowed = id => !!PAGES[id] && (!PAGES[id].ownerOnly || isOwner()) && (!PAGES[id].perm || can(PAGES[id].perm));
+// Until the facility's registration is submitted, only Settings (where it is finished) opens.
+const pageAllowed = id => !!PAGES[id] && (!PAGES[id].ownerOnly || isOwner()) && (!PAGES[id].perm || can(PAGES[id].perm))
+  && (!kycBlocksApp() || id === 'settings');
 // "SUPER ADMIN" / "ADMIN" / "STAFF" chip
 const roleChipHtml = () => `<span class="role-chip ${isOwner()?'owner':''}">${isOwner() ? (isSuperAdmin() ? 'SUPER ADMIN' : 'ADMIN') : 'STAFF'}</span>`;
 // Where each role lands after logging in: admins see the Dashboard, staff go straight to selling.
-const landingTab = () => isOwner() ? 'dashboard' : 'sell';
+const landingTab = () => kycBlocksApp() ? 'settings' : isOwner() ? 'dashboard' : 'sell';
 
 // ---------- Render root ----------
 async function render(){
@@ -61,7 +63,25 @@ async function render(){
     attachFacilitySetupHandlers();
     return;
   }
-  if(PAGES[currentTab] && !pageAllowed(currentTab)) currentTab = 'dashboard';
+  // Facilities registered before facility types: the super admin picks theirs once.
+  if(needsFacilityType() && isSuperAdmin()){
+    app.innerHTML = renderFacilityTypePicker();
+    attachFacilityTypePickerHandlers();
+    return;
+  }
+  // Registration (KYC) not submitted, or sent back by RHS: the super admin finishes it in
+  // Settings; everyone else waits.
+  const kycGate = kycBlocksApp();
+  if(kycGate && !isSuperAdmin()){
+    app.innerHTML = renderKycWaitScreen();
+    attachKycWaitScreenHandlers();
+    return;
+  }
+  if(kycGate && (currentTab !== 'settings' || !settingsTab)){ currentTab = 'settings'; settingsTab = 'kyc'; }
+  if(PAGES[currentTab] && !pageAllowed(currentTab)) currentTab = landingTab();
+  // Clinics dispense and bill; shops sell.
+  PAGES.sell.label = isClinic() ? 'Dispense & Bill' : 'Sell / Dispense';
+  PAGES.sell.short = isClinic() ? 'Dispense' : 'Sell';
 
   const SHOW_NEAR_EXPIRY_BANNER = true; // warn 7 days before the trial / subscription ends
   const renewLink = can('subscription') ? ` <a data-goto="system" role="button" tabindex="0">Open System to renew →</a>` : '';
@@ -83,7 +103,7 @@ async function render(){
         </div>
         <div class="side-facility">
           ${idn && idn.logo ? `<img src="${idn.logo}" alt="">` : `<span class="side-facility-ic">${icon('building')}</span>`}
-          <div><strong>${esc(idn.name)}</strong><span>${esc(idn.location || 'Facility')}</span></div>
+          <div><strong>${esc(idn.name)}${kycState().state === 'verified' && idn.facilityType ? `<span class="verified-tick" title="Verified by REALITY HEALTH SYSTEM">${icon('checkCircle')}</span>` : ''}</strong><span>${esc(facilityTypeLabel() || idn.location || 'Facility')}</span></div>
         </div>
         <nav class="tabs" id="tabs" aria-label="Pages"></nav>
         <div class="side-user">
@@ -116,6 +136,7 @@ async function render(){
         <div class="content">
           ${nearExpiryBanner ? `<div class="banner-area">${nearExpiryBanner}</div>` : ''}
           ${termsBannerHtml() ? `<div class="banner-area">${termsBannerHtml()}</div>` : ''}
+          ${kycBannerHtml() ? `<div class="banner-area">${kycBannerHtml()}</div>` : ''}
           <div id="annArea" class="banner-area" hidden></div>
           <div id="tabContent"></div>
           <div class="footer-note">Keep this book updated daily — NDA inspections check stock, batch &amp; expiry records.</div>
@@ -131,6 +152,21 @@ async function render(){
   document.querySelectorAll('.js-logout').forEach(b=> b.onclick = doLogout);
   wireLinkButtons(app);
 }
+
+// Registration status for admins: finish it (blocked), waiting for RHS, or corrections needed.
+function kycBannerHtml(){
+  if(!isOwner() || !STATE.settings.identity) return '';
+  const k = kycState();
+  if(currentTab === 'settings' && settingsTab === 'kyc') return ''; // the page itself says it
+  const link = ` <a data-goto-kyc role="button" tabindex="0">Open Registration &amp; verification →</a>`;
+  if(k.state === 'needed') return alertBox(`<span class="alert-title">Finish registering your facility to start</span>Add your licence details and documents, then submit them. The rest of the app opens straight after.${link}`, 'warning', 'shield');
+  if(k.state === 'rejected') return alertBox(`<span class="alert-title">Your registration needs corrections</span>${k.note ? esc(k.note) + ' ' : ''}Fix it and submit again to keep using the app.${link}`, 'danger', 'shield');
+  return '';
+}
+document.addEventListener('click', (e)=>{
+  const el = e.target.closest('[data-goto-kyc]');
+  if(el && session){ e.preventDefault(); settingsTab = 'kyc'; if(currentTab === 'settings') renderTabContent(); else goTab('settings'); }
+});
 
 function doLogout(){
   closeModal();
@@ -174,18 +210,22 @@ function renderTabs(){
   }
   const bn = document.getElementById('bottomNav');
   if(bn){
-    const moreIds = tabs.map(t=>t[0]).filter(i=>!NAV_PRIMARY.includes(i));
+    const moreIds = tabs.map(t=>t[0]).filter(i=>!NAV_PRIMARY.includes(i) && !(kycBlocksApp() && i === 'settings'));
     const moreBadge = moreIds.reduce((a,i)=>a+tabBadge(i),0);
-    bn.innerHTML = NAV_PRIMARY.map(id=>
+    // While registration is unfinished only Settings opens: show just that.
+    const gated = kycBlocksApp();
+    const primary = gated ? ['settings'] : NAV_PRIMARY.filter(pageAllowed);
+    bn.innerHTML = primary.map(id=>
       `<button class="bn-item ${currentTab===id?'active':''}" data-tab="${id}" type="button" ${currentTab===id?'aria-current="page"':''}><span class="bn-ic-wrap">${icon(PAGES[id].icon)}</span><span class="bn-lb">${PAGES[id].short}</span>${badge(tabBadge(id))}</button>`
-    ).join('') + `<button class="bn-item ${moreIds.includes(currentTab)?'active':''}" id="bnMore" type="button" aria-haspopup="dialog"><span class="bn-ic-wrap">${icon('grid')}</span><span class="bn-lb">More</span>${badge(moreBadge)}</button>`;
+    ).join('') + (`<button class="bn-item ${moreIds.includes(currentTab)?'active':''}" id="bnMore" type="button" aria-haspopup="dialog"><span class="bn-ic-wrap">${icon('grid')}</span><span class="bn-lb">More</span>${badge(moreBadge)}</button>`);
     bn.querySelectorAll('[data-tab]').forEach(b=>{ b.onclick = ()=> goTab(b.dataset.tab); });
-    document.getElementById('bnMore').onclick = openMoreSheet;
+    const more = document.getElementById('bnMore');
+    if(more) more.onclick = openMoreSheet;
   }
 }
 // Phone "More" menu: the rest of the sections plus the user's own account actions.
 function openMoreSheet(){
-  const more = navTabs().filter(([id])=>!NAV_PRIMARY.includes(id));
+  const more = navTabs().filter(([id])=>!NAV_PRIMARY.includes(id) && !(kycBlocksApp() && id === 'settings'));
   const acc = findAccount(session.username) || {};
   const displayName = acc.fullName || session.username;
   openModal(`

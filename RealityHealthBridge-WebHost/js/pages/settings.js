@@ -4,11 +4,16 @@
 let settingsTab = '';
 
 function settingsTabs(){
+  const gated = kycBlocksApp(), verified = kycState().state === 'verified';
+  // Registration & verification comes first until the facility is verified.
+  const kycTab = isOwner() && ['kyc', 'Registration & verification', 'shield', KYC_STATE_INFO[kycState().state].label];
   return [
+    !verified && kycTab,
     isOwner() && ['pharmacy', 'Facility profile', 'building', 'Name, logo and contacts on receipts'],
     isOwner() && ['docs', 'Stamp & certificates', 'stamp', 'Stamp on printouts, operating licences'],
-    can('subscription') && ['go-plan', 'Subscription & plans', 'card', 'In System → Subscription'],
-    can('backup') && ['go-backup', 'Data backup', 'database', 'In System → Backup'],
+    verified && kycTab,
+    !gated && can('subscription') && ['go-plan', 'Subscription & plans', 'card', 'In System → Subscription'],
+    !gated && can('backup') && ['go-backup', 'Data backup', 'database', 'In System → Backup'],
     ['account', 'My account', 'user', 'Your details and password'],
     ['appearance', 'Appearance', 'sun', 'Light or dark screen'],
     ['feedback', 'Feedback & rating', 'star', 'Rate the app, tell us what to improve'],
@@ -19,7 +24,7 @@ function settingsTabs(){
 function viewSettings(){
   const tabs = settingsTabs();
   if(!tabs.find(t=>t[0]===settingsTab) || settingsTab.startsWith('go-')) settingsTab = tabs[0][0];
-  const body = { pharmacy: settingsPharmacyHtml, docs: settingsDocsHtml, account: settingsAccountHtml, appearance: settingsAppearanceHtml, feedback: settingsFeedbackHtml, privacy: settingsPrivacyHtml }[settingsTab]();
+  const body = { kyc: settingsKycHtml, pharmacy: settingsPharmacyHtml, docs: settingsDocsHtml, account: settingsAccountHtml, appearance: settingsAppearanceHtml, feedback: settingsFeedbackHtml, privacy: settingsPrivacyHtml }[settingsTab]();
   return `
   <div class="set-layout">
     <nav class="panel set-nav" aria-label="Settings sections">
@@ -51,7 +56,7 @@ function settingsPharmacyViewHtml(){
           ${id.logo ? `<img src="${id.logo}" alt="Facility logo" class="prof-logo">` : `<span class="prof-logo logo-empty">${icon('building')}</span>`}
           <div><h3>${esc(id.name || '—')}</h3>${id.slogan ? `<p>${esc(id.slogan)}</p>` : ''}</div>
         </div>
-        <dl class="acct-details">${row('Location', id.location)}${row('Phone', id.contact)}${row('Facility email', id.email)}</dl>
+        <dl class="acct-details">${row('Type of facility', facilityTypeLabel(id.facilityType))}${row('Location', id.location)}${row('Phone', id.contact)}${row('Facility email', id.email)}</dl>
         ${alertBox(`<span class="alert-title">Need to change something?</span>The facility's name, contacts and logo are changed by the facility's <strong>super admin</strong>${mainAdmin() ? ` (${esc(mainAdmin().fullName || mainAdmin().username)})` : ''}. Every device updates by itself.`, 'info', 'info')}
         ${can('backup') ? `<div class="recovery-box">
           <div><strong>${icon('key')} Recovery password</strong><p class="xsmall subtle">Needed to restore a backup file. Keep it private.</p></div>
@@ -75,6 +80,7 @@ function settingsPharmacyFormHtml(){
       <form id="facilityProfileForm">
         <div class="form-grid cols-2">
           <div class="field span-all"><label for="fpName">Facility name</label><input type="text" id="fpName" value="${esc(id.name)}" required></div>
+          <div class="field span-all"><span class="label">Type of facility</span><div class="fp-type">${esc(facilityTypeLabel(id.facilityType) || 'Not chosen yet')} ${kycState().state === 'verified' ? `<span class="xsmall subtle">${icon('lock')} Fixed once verified</span>` : `<a data-goto-kyc role="button" tabindex="0">Change under Registration &amp; verification</a>`}</div></div>
           <div class="field span-all"><label for="fpSlogan">Slogan / motto <span class="label-opt">(optional)</span></label><input type="text" id="fpSlogan" value="${esc(id.slogan)}"></div>
           <div class="field"><label for="fpLocation">Location</label><input type="text" id="fpLocation" value="${esc(id.location)}" required></div>
           <div class="field"><label for="fpContact">Phone</label><input type="tel" id="fpContact" value="${esc(id.contact)}" required></div>
@@ -175,6 +181,7 @@ function wireSettings(){
   });
   document.querySelectorAll('[data-set-theme]').forEach(b=> b.onclick = ()=>{ setTheme(b.dataset.setTheme); renderTabContent(); });
 
+  if(settingsTab === 'kyc') wireSettingsKyc();
   if(settingsTab === 'docs') wireSettingsDocs();
   if(settingsTab === 'feedback') wireSettingsFeedback();
   if(settingsTab === 'privacy') wireSettingsPrivacy();

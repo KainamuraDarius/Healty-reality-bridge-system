@@ -15,6 +15,7 @@ async function saveFacilityIdentity(identity){
     name: identity.name.trim(), slogan: (identity.slogan||'').trim(),
     location: (identity.location||'').trim(), contact: (identity.contact||'').trim(),
     email: (identity.email||'').trim(),
+    facilityType: identity.facilityType !== undefined ? identity.facilityType : (prior.facilityType || ''),
     logo: identity.logo !== undefined ? identity.logo : prior.logo, // keep existing logo unless a new one was uploaded
     stamp: identity.stamp !== undefined ? identity.stamp : prior.stamp, // the stamp is changed with setFacilityStamp()
     stampUpdatedAt: identity.stamp !== undefined ? nowIso() : prior.stampUpdatedAt,

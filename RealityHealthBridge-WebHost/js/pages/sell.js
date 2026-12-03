@@ -164,14 +164,14 @@ function viewSell(){
           <input type="number" id="amountPaid" min="0" step="1" inputmode="numeric" value="${paidValue}" ${saleCart.length===0?'disabled':''}>
           <div class="field-hint" id="balanceHint">Leave as the full total for a cash sale, or lower it to record a part-payment — the balance prints on the receipt.</div>
         </div>
-        <button class="btn cta btn-lg btn-block" id="completeSaleBtn" type="button" ${saleCart.length===0?'disabled':''}>${icon('checkCircle')} Complete sale${saleCart.length?` · ${fmt(cartTotal)}`:''}</button>
+        <button class="btn cta btn-lg btn-block" id="completeSaleBtn" type="button" ${saleCart.length===0?'disabled':''}>${icon('checkCircle')} ${isClinic() ? 'Complete bill' : 'Complete sale'}${saleCart.length?` · ${fmt(cartTotal)}`:''}</button>
         ${saleCart.length ? `<button class="btn ghost btn-block mt-2" id="clearCartBtn" type="button">Clear sale</button>` : ''}
 
         <details class="ticket-customer"${hasCustomer ? ' open' : ''}>
-          <summary>${icon('user')}<span>Customer details <em>optional</em></span>${icon('chevronRight')}</summary>
+          <summary>${icon('user')}<span>${personWord()} details <em>optional</em></span>${icon('chevronRight')}</summary>
           <p class="xsmall subtle privacy-hint">${icon('lock')}<span>Only fill in what you need. Patient details stay private to your facility (<a href="${PRIVACY_URL}" target="_blank" rel="noopener">Privacy Policy</a>).</span></p>
           <div class="form-grid cols-2">
-            <div class="field"><label for="buyerName">Customer name</label><input type="text" id="buyerName" placeholder="Walk-in customer" autocomplete="off" value="${esc(saleDraft.buyer)}"></div>
+            <div class="field"><label for="buyerName">${personWord()} name</label><input type="text" id="buyerName" placeholder="${walkInWord()}" autocomplete="off" value="${esc(saleDraft.buyer)}"></div>
             <div class="field"><label for="buyerContact">Phone</label><input type="tel" id="buyerContact" inputmode="tel" placeholder="07XX XXX XXX" autocomplete="off" value="${esc(saleDraft.buyerContact)}"></div>
             <div class="field span-all"><label for="buyerDiagnosis">Diagnosis</label><input type="text" id="buyerDiagnosis" placeholder="e.g. Malaria" value="${esc(saleDraft.diagnosis)}"></div>
             <div class="field span-all"><label for="additionalDetails">Notes for the receipt</label><textarea id="additionalDetails" rows="2" placeholder="e.g. dosage instructions">${esc(saleDraft.additionalDetails)}</textarea></div>

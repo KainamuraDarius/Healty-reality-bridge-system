@@ -224,6 +224,7 @@ The database structure is changed only by numbered files in `RealityHealthBridge
 | `update-5-feedback.sql` | Feedback & ratings table (`app_feedback`) | before files | 1.25 |
 | `update-6-standard-8-devices.sql` | Existing Standard/trial facilities go from 5 to 8 devices | **after** files | 1.25 |
 | `update-7-privacy.sql` | Who agreed to the privacy policy & terms (3 columns on `facilities`) and deletion requests (`data_requests`) | before files | 1.25 |
+| `update-8-facility-types-kyc.sql` | Facility type and verification (KYC) columns on `facilities`, `doc_type` on `facility_documents`; marks every existing facility **verified** | before files (app **and** RHS Admin) | 1.26 |
 
 The admin site's own tables are in `RHS-Admin/database/admin-schema.sql`. Run it on a new install, or when an update says so.
 
@@ -242,6 +243,7 @@ Every update file:
    - **"Duplicate column name …"** or **"Table … already exists"**: it was already run before, so this is fine.
    - **Any other red error**: stop. Do not upload the files. Copy the message for the developer. Nothing is half-changed for "CREATE TABLE IF NOT EXISTS" files, and update 6 runs as one transaction.
    - Update 7 the second time: **"Duplicate column name 'terms_version'"** means it was already run, which is fine.
+   - Update 8 the second time: **"Duplicate column name 'facility_type'"** means it was already run, which is fine.
 
 ### 6.3 Has an update already been run?
 
@@ -256,6 +258,7 @@ phpMyAdmin → `rmsugnxf_rhb` → **SQL** tab, then run the check for that updat
 | 5 | `SHOW TABLES LIKE 'app_feedback';` | one row |
 | 6 | `SELECT COUNT(*) FROM facilities WHERE deleted=0 AND license_tier='standard' AND max_devices=5;` | `0` |
 | 7 | `SHOW COLUMNS FROM facilities LIKE 'terms_version';` | one row |
+| 8 | `SHOW COLUMNS FROM facilities LIKE 'kyc_status';` | one row |
 
 ### 6.4 Rules for whoever writes a new update file
 
@@ -313,6 +316,8 @@ Log in at https://bhr-admin.truehome.com.ug. Times are shown in Kampala time. Ev
 | 8.4 | **Change the free-trial length for new facilities** | **Settings → Free trial** | Default 14 days |
 | 8.5 | **Activation code for a facility with no internet** | Facility → **Licence** → *Offline activation code* | Read the code to them by phone; they enter it in System → Subscription |
 | 8.6 | **Suspend / lift** | Facility → **Licence** → bottom | After their next sync the app shows a "suspended" screen and cannot be used. Their records stay safe and keep syncing. Lifting it unlocks the app on the next sync. Online payment is also blocked while suspended |
+| 8.6a | **Verify a new facility (KYC)** | **Dashboard** shows "*N facilities waiting for verification*" → **Review now**, or **Facilities → Awaiting verification** → open one → **Verification** tab | Open each document and check it matches the details (name, licence number, person in charge, dates). Then **Verify facility**, or **Ask for corrections** with a clear note. The facility sees the result on its next sync. While a facility is sent back to correct, its app opens only the registration page until they resubmit, so write exactly what to fix. You get an alert email for every submission (Settings → Email alerts, same switch as new sign-ups) |
+| 8.6b | **Change a facility's type** | Facility → **Verification** → *Facility type* | Changes their dashboard (medicine outlet or clinic) and wording. Facilities cannot change it themselves once verified |
 | 8.7 | **Record a cash/bank payment** | **Payments** | Mobile Money paid in the app is added automatically |
 | 8.8 | **Read feedback** (super admins) | **Feedback** | Filter by stars, type, unread. **Mark as read** when handled. The menu shows "N new" |
 | 8.9 | **Facility user forgot their password** | Facility → **Devices & logins** → *Logins* → type a new password → **Set** | Tell them in person or by phone. It works on their devices after their next sync, and on a new device straight away |
@@ -444,6 +449,7 @@ Add a line for every update put live (newest first). Rows before 2026-11-27 were
 
 | Date | App version | What changed | Zips | Database updates | Done by |
 |---|---|---|---|---|---|
+| *(fill in when live)* | 1.26 | **Facility types** (10 types: 5 medicine outlets, 5 clinics) chosen in a new **3-step sign-up**; logo, stamp, certificates, position and cadre moved out of sign-up; **Registration & verification (KYC)** page: licence no., district, address, person in charge, licence documents per type; new facilities can only use that page until they submit; RHS verifies or asks for corrections (RHS Admin → Verification tab, dashboard alert, list filters, alert email); existing facilities marked verified and asked their type once; **clinic dashboard** (patients today, billed vs collected, unpaid balances, top diagnoses) and "Patient" / "Dispense & Bill" wording for clinics | `rhb-update-16.zip`, `rhs-admin-update-10.zip` (make with `tools/make-update-zips.sh`) | 8 (before files) | |
 | 2026-11-27 | 1.25 | Feedback & rating (app Settings + RHS Admin Feedback page); free trial 7 → 14 days; Standard plan 5 → 8 devices, branch-friendly description; certificate downloads in RHS Admin; new HTML alert emails (new facility, subscription, feedback) sent from your own domain; trial-ending warning switched on; PHP errors hidden from visitors; **Privacy Policy & Terms of Use** pages, "I agree" at registration, Settings → Privacy (agree, ask for deletion), RHS Admin Privacy page and *Erase facility* | `rhb-update-15.zip`, `rhs-admin-update-9.zip` | 5 and 7 (before files), 6 (after files) | |
 | 2026-11-25 | 1.24 | Alert email sender fix | `rhb-update-14.zip`, `rhs-admin-update-8.zip` | — | |
 | 2026-11-21 | 1.24 | Stamp & certificates, admin permissions, Nylon Pay online payments (code committed to GitHub this day) | up to `rhb-update-13.zip`, `rhs-admin-update-7.zip` | 3, 4 | |

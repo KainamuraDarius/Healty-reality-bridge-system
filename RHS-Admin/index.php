@@ -52,7 +52,9 @@ $ledger = [
 
 layout_start('Dashboard', 'index.php', ['sub' => 'Everything across all facilities. Summaries only — patients\' details never leave the facility.']);
 echo signups_panel();
+$kycWaiting = kyc_ready() ? $one("SELECT COUNT(*) FROM facilities WHERE $live AND kyc_status = 'submitted'") : 0;
 ?>
+<?php if ($kycWaiting): ?><div class="alert alert-warning"><strong><?= number_format($kycWaiting) ?> facilit<?= $kycWaiting === 1 ? 'y is' : 'ies are' ?> waiting for verification.</strong> Check their licences and verify them, or ask them to correct something. <a href="pharmacies.php?status=kyc_review">Review now →</a></div><?php endif; ?>
 <section class="hero">
   <div>
     <span class="hero-date"><?= h((new DateTime($today))->format('l j F Y')) ?></span>

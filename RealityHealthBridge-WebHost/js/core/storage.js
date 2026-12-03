@@ -47,12 +47,14 @@ const SIG = { products:new Map(), stock_batches:new Map(), sales:new Map(), user
 const SALE_SIG = SIG.sales;
 const batchSig = b => JSON.stringify(Object.assign({}, b, { qtyRemaining:undefined })); // qtyRemaining is calculated
 const facilitySig = st => JSON.stringify({ identity:st.identity || null, trialUsed:!!st.trialUsed,
-  license:st.license ? Object.assign({}, st.license, { devices:undefined }) : null });
+  license:st.license ? Object.assign({}, st.license, { devices:undefined }) : null,
+  kyc:st.kyc ? { submittedAt:st.kyc.submittedAt || null, details:st.kyc.details || null } : null });
 
 // Settings that belong to the facility (synced). Everything else in STATE.settings stays on this device.
-const FACILITY_SETTING_KEYS = ['identity','license','trialUsed','suspended','terms'];
+const FACILITY_SETTING_KEYS = ['identity','license','trialUsed','suspended','terms','kyc','facilityCreatedAt'];
 
 const num = v => { const n = Number(v); return isFinite(n) ? n : 0; };
+const parseJsonObject = v => { if(!v) return {}; try{ const o = JSON.parse(v); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }catch(e){ return {}; } };
 const str = v => (v===null || v===undefined) ? '' : String(v);
 
 // ======================================================================
@@ -99,6 +101,7 @@ async function buildState(){
   const devices = liveRows('devices').map(r=>({ id:r.id, label:r.label, addedDate:r.added_date || '', code:r.device_code || '' }));
   STATE.settings = Object.assign({}, local, {
     identity: fac && fac.name ? { name:fac.name, slogan:fac.slogan, location:fac.location, contact:fac.contact, email:fac.email, logo:fac.logo || undefined,
+      facilityType:fac.facility_type || '',
       stamp:fac.stamp || undefined, stampUpdatedAt:fac.stamp_updated_at || undefined, profileUpdatedAt:fac.profile_updated_at || undefined, syncId:fac.id } : null,
     license: fac && fac.license_expiry ? { facility:fac.license_facility, expiryDate:fac.license_expiry, trial:!!fac.license_trial,
       tier:fac.license_tier || null, maxDevices:num(fac.max_devices) || DEFAULT_MAX_DEVICES, devices,
@@ -107,7 +110,12 @@ async function buildState(){
     // Set only by REALITY HEALTH SYSTEM in the admin site.
     suspended: fac && fac.suspended ? { reason:fac.suspended_reason || '' } : null,
     // Privacy policy + terms the facility agreed to (set by the server; js/services/privacy.js).
-    terms: fac && fac.terms_version ? { version:fac.terms_version, acceptedAt:fac.terms_accepted_at || '', acceptedBy:fac.terms_accepted_by || '' } : null
+    terms: fac && fac.terms_version ? { version:fac.terms_version, acceptedAt:fac.terms_accepted_at || '', acceptedBy:fac.terms_accepted_by || '' } : null,
+    // Verification (KYC): the details and time are sent by the super admin; status, note and
+    // review are set by REALITY HEALTH SYSTEM in the admin site (js/domain/facility-types.js kycState).
+    kyc: fac ? { status:fac.kyc_status || '', details:parseJsonObject(fac.kyc_details), submittedAt:fac.kyc_submitted_at || null,
+      note:fac.kyc_note || '', reviewedAt:fac.kyc_reviewed_at || null, reviewedBy:fac.kyc_reviewed_by || '' } : null,
+    facilityCreatedAt: fac ? (fac.created_at || null) : null
   });
   if(!STATE.settings.lastBackupDate) STATE.settings.lastBackupDate = null;
 
@@ -282,15 +290,18 @@ async function saveSettings(){
   if((idn || lic || s.trialUsed) && SIG.facility !== facilitySig(s)){
     await ensureFacilityId();
     if(idn) idn.syncId = FACILITY_ID;
-    stageRow('facilities', { id:FACILITY_ID,
+    // kyc_status is the server's (RHS decides it); the local copy only shows a submission made on
+    // this device straight away, until the next sync brings the server's status.
+    stageRow('facilities', Object.assign(s.kyc && s.kyc.status ? { kyc_status:s.kyc.status } : {}, { id:FACILITY_ID,
       name:str(idn && idn.name), slogan:str(idn && idn.slogan), location:str(idn && idn.location),
       contact:str(idn && idn.contact), email:str(idn && idn.email), logo:(idn && idn.logo) || null,
       stamp:(idn && idn.stamp) || null, stamp_updated_at:(idn && idn.stampUpdatedAt) || null,
-      profile_updated_at:(idn && idn.profileUpdatedAt) || null,
+      profile_updated_at:(idn && idn.profileUpdatedAt) || null, facility_type:str(idn && idn.facilityType),
+      kyc_details:(s.kyc && s.kyc.details) ? JSON.stringify(s.kyc.details) : null, kyc_submitted_at:(s.kyc && s.kyc.submittedAt) || null,
       license_facility:str(lic && lic.facility), license_expiry:(lic && lic.expiryDate) || null,
       license_trial:lic && lic.trial ? 1 : 0, license_tier:str(lic && lic.tier),
       max_devices:num(lic && lic.maxDevices) || DEFAULT_MAX_DEVICES, trial_used:s.trialUsed ? 1 : 0,
-      license_updated_at:(lic && lic.updatedAt) || null, license_source:str(lic && lic.source), license_code:str(lic && lic.code) }, puts, stamp);
+      license_updated_at:(lic && lic.updatedAt) || null, license_source:str(lic && lic.source), license_code:str(lic && lic.code) }), puts, stamp);
     SIG.facility = facilitySig(s);
   }
   // 3) Devices list

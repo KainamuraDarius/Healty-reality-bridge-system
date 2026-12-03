@@ -24,7 +24,7 @@ function buildReceiptHtml(sale){
     <hr>
     <div class="rc-row"><span>Date</span><span>${new Date(sale.date).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}</span></div>
     <div class="rc-row"><span>Served by</span><span>${esc(servedByText(sale.soldBy, sale.soldByRole))}</span></div>
-    <div class="rc-row"><span>Customer</span><span>${esc(sale.buyer)||'Walk-in customer'}</span></div>
+    <div class="rc-row"><span>${personWord()}</span><span>${esc(sale.buyer)||walkInWord()}</span></div>
     ${sale.patientNo ? `<div class="rc-row"><span>Patient No.</span><span>${esc(sale.patientNo)}</span></div>` : ''}
     ${sale.buyerContact ? `<div class="rc-row"><span>Contact</span><span>${esc(sale.buyerContact)}</span></div>` : ''}
     ${sale.diagnosis ? `<div class="rc-row"><span>Diagnosis</span><span>${esc(sale.diagnosis)}</span></div>` : ''}
@@ -84,7 +84,7 @@ function buildBalancePaymentReceiptHtml(sale, paymentAmount, paymentDate){
     <hr>
     <div class="rc-row"><span>Payment Date</span><span>${new Date(paymentDate).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}</span></div>
     <div class="rc-row"><span>Received by</span><span>${esc(servedByText(session.username, session.role))}</span></div>
-    <div class="rc-row"><span>Customer</span><span>${esc(sale.buyer)||'Walk-in customer'}</span></div>
+    <div class="rc-row"><span>${personWord()}</span><span>${esc(sale.buyer)||walkInWord()}</span></div>
     ${sale.patientNo ? `<div class="rc-row"><span>Patient No.</span><span>${esc(sale.patientNo)}</span></div>` : ''}
     ${sale.buyerContact ? `<div class="rc-row"><span>Contact</span><span>${esc(sale.buyerContact)}</span></div>` : ''}
     <hr>
@@ -111,7 +111,7 @@ function openBalancePaymentModal(saleId){
   if(balance<=0){ toast('This sale is already fully paid.'); return; }
   openModal(`
     <h2>Record balance payment</h2>
-    <p>${esc(sale.buyer)||'Walk-in customer'}${sale.patientNo?` (Patient No. ${esc(sale.patientNo)})`:''} — outstanding balance: <strong>${fmt(balance)}</strong></p>
+    <p>${esc(sale.buyer)||walkInWord()}${sale.patientNo?` (Patient No. ${esc(sale.patientNo)})`:''} — outstanding balance: <strong>${fmt(balance)}</strong></p>
     <div class="field"><label>Amount being paid now (UGX)</label><input type="number" id="balancePayAmount" min="1" max="${balance}" step="1" value="${balance}"></div>
     <div class="auth-error" id="balancePayError" role="alert"></div>
     <div class="modal-actions">

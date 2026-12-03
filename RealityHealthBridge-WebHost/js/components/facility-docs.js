@@ -104,7 +104,7 @@ async function addFacilityDocument(doc){
   if(facilityDocuments().length >= MAX_CERTIFICATES) throw new Error(`You can keep at most ${MAX_CERTIFICATES} certificates. Remove an old one first.`);
   await ensureFacilityId();
   const stamp = nowIso(), puts = [];
-  stageRow('facility_documents', { id:uuid(), kind:'certificate', title:str(doc.title), file_name:str(doc.file_name), mime:doc.mime,
+  stageRow('facility_documents', { id:uuid(), kind:'certificate', doc_type:str(doc.doc_type), title:str(doc.title), file_name:str(doc.file_name), mime:doc.mime,
     size_bytes:num(doc.size_bytes), data:doc.data, valid_until:doc.valid_until || null,
     uploaded_by:doc.uploaded_by || (session && session.username) || '' }, puts, stamp);
   await commitRows(puts);
@@ -237,7 +237,7 @@ function settingsDocsHtml(){
         return `<li>
           <span class="doc-ic">${icon(d.mime === 'application/pdf' ? 'fileText' : 'eye')}</span>
           <div class="doc-main">
-            <strong>${esc(d.title || d.file_name || 'Certificate')}</strong>
+            <strong>${esc(d.title || d.file_name || 'Certificate')}${d.doc_type ? ' <span class="tag info plain">Verification</span>' : ''}</strong>
             <small>${d.mime === 'application/pdf' ? 'PDF' : 'Photo'} · ${fileSizeText(num(d.size_bytes))} · added ${esc(fmtDate(d.created_at))}${d.synced === 1 ? '' : ' · <span class="text-warning">not uploaded yet</span>'}</small>
             ${exp ? `<span class="exp-chip ${over ? 'over' : soon ? 'soon' : ''}">${over ? 'Expired' : 'Valid until'} ${esc(exp)}</span>` : ''}
           </div>

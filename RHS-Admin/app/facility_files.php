@@ -56,7 +56,7 @@ function stamp_from_upload(string $tmp): array {
 // Certificates of a facility, newest first. null when database update 3 has not been run yet.
 function facility_documents(string $facilityId, bool $withData = false): ?array {
     try {
-        $s = db()->prepare('SELECT id, title, file_name, mime, size_bytes, valid_until, uploaded_by, created_at, updated_at'
+        $s = db()->prepare('SELECT id, ' . (kyc_ready() ? 'doc_type, ' : '') . 'title, file_name, mime, size_bytes, valid_until, uploaded_by, created_at, updated_at'
             . ($withData ? ', data' : '') . " FROM facility_documents WHERE facility_id = ? AND deleted = 0 AND kind = 'certificate' ORDER BY created_at DESC");
         $s->execute([$facilityId]);
         return $s->fetchAll();

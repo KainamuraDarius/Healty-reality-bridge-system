@@ -24,60 +24,14 @@ function renderAuth(){
   // other admins get their login from an admin (Team page).
   // TODO (later): one facility per device / server accounts — registering is open for now.
   if(authMode === 'join') return renderJoinPharmacy();
-  const isSignup = authMode === 'signup';
-  const toLoginLink = STATE.accounts.length
-    ? `<div class="auth-switch">Already registered on this device? <a id="toLogin" role="button" tabindex="0">Log in</a></div>`
-    : `<div class="auth-switch"><a id="toLogin" role="button" tabindex="0">← Back</a></div>`;
-  const joinLink = `<div class="auth-switch">Facility already registered on another phone or computer? <a id="toJoin" role="button" tabindex="0">Log in with your facility email</a></div>`;
+  if(authMode === 'signup') return renderSignupWizard();
   const restoreLink = `
     <div class="auth-links">
       <div class="auth-switch mt-0">Have a backup file from this app? <a id="toRestorePreLogin" role="button" tabindex="0">Restore it</a></div>
     </div>
     <input type="file" id="preLoginRestoreInput" accept=".json,.txt,application/json,text/plain" hidden>`;
 
-  const idn = STATE.settings.identity || null;   // facility already on this device (pre-filled)
-  const card = isSignup ? `
-    <span class="eyebrow">New facility</span>
-    <h1>Register your facility</h1>
-    ${joinLink}
-    <p class="lead">For pharmacies, drug shops, clinics and other health facilities. Enter your facility's details and create <strong>your</strong> login. You become the facility's <strong>super admin</strong>: you see everything, control the facility profile, and create logins for up to ${MAX_STAFF_ACCOUNTS} staff and ${MAX_ADMIN_ACCOUNTS-1} more admins from the <strong>Team</strong> page, choosing what each admin may see.</p>
-    <div class="auth-error" id="authError" role="alert"></div>
-    <form id="signupForm" novalidate>
-      <div class="form-section-title">${icon('building')} Facility details</div>
-      ${idn ? `<p class="xsmall subtle" style="margin-top:-6px;">This device already holds <strong>${esc(idn.name)}</strong>'s details — they are filled in below. Change them only if they are wrong.</p>` : ''}
-      <div class="form-grid cols-2">
-        <div class="field span-all"><label for="rgName">Facility name</label><input type="text" id="rgName" required placeholder="e.g. Hope Drug Shop" value="${esc(idn && idn.name)}"><div class="field-hint">Exactly as on your operating licence — it is printed on receipts.</div></div>
-        <div class="field"><label for="rgLocation">Location</label><input type="text" id="rgLocation" required placeholder="e.g. Kamukuzi, Mbarara" value="${esc(idn && idn.location)}"></div>
-        <div class="field"><label for="rgPhone">Facility phone</label><input type="tel" id="rgPhone" inputmode="tel" required placeholder="07XX XXX XXX" value="${esc(idn && idn.contact)}"></div>
-        <div class="field span-all"><label for="rgEmail">Facility email</label><input type="email" id="rgEmail" required placeholder="facility@example.com" value="${esc(idn && idn.email)}"></div>
-        <div class="field span-all"><label for="rgSlogan">Slogan / motto <span class="label-opt">(optional)</span></label><input type="text" id="rgSlogan" placeholder="e.g. Your Health, Our Priority" value="${esc(idn && idn.slogan)}"></div>
-        <div class="field span-all"><label for="rgLogo">Facility logo <span class="label-opt">(optional — appears on receipts)</span></label><input type="file" id="rgLogo" accept="image/*"></div>
-      </div>
-      ${registrationDocsFieldsHtml()}
-
-      <div class="form-section-title">${icon('user')} Your details (super admin)</div>
-      <div class="form-grid cols-2">
-        <div class="field span-all"><label for="suFullName">Your full name</label><input type="text" id="suFullName" autocomplete="name" placeholder="e.g. Jane Nakato" required></div>
-        <div class="field"><label for="suContact">Your phone</label><input type="tel" id="suContact" autocomplete="tel" inputmode="tel" placeholder="07XX XXX XXX" required></div>
-        <div class="field"><label for="suEmail">Your email <span class="label-opt">(optional)</span></label><input type="email" id="suEmail" autocomplete="email" placeholder="jane@example.com"></div>
-        ${personJobFieldsHtml('su')}
-      </div>
-
-      <div class="form-section-title">${icon('key')} Your login</div>
-      <div class="field"><label for="suUsername">Username</label><input type="text" id="suUsername" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="e.g. jnakato" required></div>
-      <div class="form-grid cols-2">
-        ${pwField('Password', 'suPassword', { autocomplete: 'new-password', required: true, hint: 'At least 4 characters.' })}
-        ${pwField('Confirm password', 'suPassword2', { autocomplete: 'new-password', required: true })}
-      </div>
-      <label class="perm-tick agree-tick">
-        <input type="checkbox" id="rgAgree" required>
-        <span>I have read and agree to the ${policyLinksHtml()} on behalf of this facility. I will make sure our staff tell patients that their details are recorded.</span>
-      </label>
-      <button class="btn btn-lg" type="submit">Register facility ${icon('chevronRight')}</button>
-    </form>
-    ${toLoginLink}
-    ${restoreLink}
-  ` : `
+  const card = `
     <span class="eyebrow">Welcome back</span>
     <h1>Log in</h1>
     <p class="lead">Sign in to your facility's stock book.</p>
@@ -100,7 +54,7 @@ function renderAuth(){
     ${restoreLink}
   `;
 
-  app.innerHTML = authLayout(card, { wide: isSignup, home: true });
+  app.innerHTML = authLayout(card, { home: true });
   wirePasswordToggles();
   wireLinkButtons(app);
   const errBox = document.getElementById('authError');
@@ -110,87 +64,28 @@ function renderAuth(){
   if(toLogin) toLogin.onclick = ()=>{ authMode = STATE.accounts.length ? 'login' : 'welcome'; renderAuth(); };
   ['toJoin','toJoinCta'].forEach(id=>{ const el = document.getElementById(id); if(el) el.onclick = ()=>{ authMode='join'; renderAuth(); }; });
 
-  if(isSignup){
-    wireCombos(app);
-    const pickedDocs = wireRegistrationDocs(showError);
-    document.getElementById('signupForm').onsubmit = async (e)=>{
-      e.preventDefault();
-      const val = (id)=> document.getElementById(id).value.trim();
-      // Facility
-      const pharmacy = { name: val('rgName'), location: val('rgLocation'), contact: val('rgPhone'), email: val('rgEmail'), slogan: val('rgSlogan') };
-      // Main admin
-      const fullName = val('suFullName'), contact = val('suContact'), email = val('suEmail'), username = val('suUsername');
-      const { position, cadre } = readPersonJobFields('su');
-      const password = document.getElementById('suPassword').value;
-      const password2 = document.getElementById('suPassword2').value;
-      if(!pharmacy.name || !pharmacy.location || !pharmacy.contact || !pharmacy.email){ showError('Enter the facility name, location, phone and email.'); return; }
-      if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(pharmacy.email)){ showError('Please enter a valid facility email address.'); return; }
-      if(!fullName || !contact){ showError('Enter your full name and phone.'); return; }
-      if(!position || !cadre){ showError('Choose or type your position at the facility and your cadre.'); return; }
-      if(!username || !password){ showError('Enter a username and password.'); return; }
-      if(username.length < 3){ showError('Username should be at least 3 characters.'); return; }
-      if(/\s/.test(username)){ showError('Username cannot contain spaces.'); return; }
-      if(findAccount(username)){ showError('That username is already taken. Choose a different one.'); return; }
-      if(password.length < 4){ showError('Password should be at least 4 characters.'); return; }
-      if(password !== password2){ showError('Passwords do not match.'); return; }
-      if(!document.getElementById('rgAgree').checked){ showError('Please read the Privacy Policy and Terms of Use, then tick the box to agree.'); return; }
-
-      const submitBtn = e.target.querySelector('[type=submit]');
-      submitBtn.classList.add('is-loading');
-      const logoFile = document.getElementById('rgLogo').files[0];
-      if(logoFile){
-        try{ pharmacy.logo = await resizeImageToDataUrl(logoFile); }
-        catch(err){ /* logo is optional — continue without it */ }
-      }
-      const isNewPharmacy = !STATE.settings.identity;
-
-      // 1) Admin account. Only the very first registration on this device is the main admin.
-      const account = {username, password, role:'owner', primary: STATE.accounts.length === 0, fullName, contact, email, cadre, position, createdAt: new Date().toISOString()};
-      STATE.accounts.push(account);
-      await saveAccounts();
-
-      await startSession(account, password); // before the stamp / certificates, so they carry who added them
-      // The "I agree" tick: kept on this device and sent with the facility's registration on the server.
-      STATE.settings.termsPending = { version:TERMS_VERSION, acceptedAt:new Date().toISOString(), acceptedBy:fullName };
-      // 2) Facility profile (+ free trial and registration notice for a brand-new facility)
-      const recoveryPassword = await saveFacilityIdentity(pharmacy);
-      // 3) Stamp and certificates, if chosen (uploaded with everything else when online)
-      try{ await saveRegistrationDocs(pickedDocs(), username); }
-      catch(err){ toast(err.message + ' You can add it later in Settings.', 'error'); }
-      if(isNewPharmacy){
-        await startTrialLicense(pharmacy.name);
-        queueRegistrationEmail(recoveryPassword); // emails REALITY HEALTH SYSTEM the new facility + its secret code
-      }
-
-      authMode = 'login';
-      currentTab = landingTab();
-      submitBtn.classList.remove('is-loading');
-      showFacilitySavedModal(recoveryPassword, ()=> render());
-    };
-  } else {
-    document.getElementById('toSignup').onclick = ()=>{ authMode='signup'; renderAuth(); };
-    document.getElementById('loginForm').onsubmit = async (e)=>{
-      e.preventDefault();
-      const username = document.getElementById('liUsername').value.trim();
-      const password = document.getElementById('liPassword').value;
-      const roleHint = selectedRoleHint();
-      if(!roleHint){ showError('Choose whether you are logging in as Admin or Staff.'); return; }
-      const account = findAccount(username);
-      if(!account){
-        showError(`“${username}” is not on this device. If your facility was registered on another phone or computer, use “Log in with facility email” below (needs internet this first time).`);
-        const cta = document.getElementById('toJoinCta'); if(cta) cta.classList.add('pulse');
-        return;
-      }
-      if(!(await checkPassword(account, password))){ showError('Incorrect password.'); return; }
-      if(roleHint && account.role !== roleHint){
-        showError(`This account is registered as ${account.role==='owner'?'Admin':'Staff'}, not ${roleHint==='owner'?'Admin':'Staff'}.`);
-        return;
-      }
-      await startSession(account, password);
-      currentTab = landingTab();   // admins land on Dashboard, staff on Sell / Dispense
-      await render();
-    };
-  }
+  document.getElementById('toSignup').onclick = ()=>{ authMode='signup'; renderAuth(); };
+  document.getElementById('loginForm').onsubmit = async (e)=>{
+    e.preventDefault();
+    const username = document.getElementById('liUsername').value.trim();
+    const password = document.getElementById('liPassword').value;
+    const roleHint = selectedRoleHint();
+    if(!roleHint){ showError('Choose whether you are logging in as Admin or Staff.'); return; }
+    const account = findAccount(username);
+    if(!account){
+      showError(`“${username}” is not on this device. If your facility was registered on another phone or computer, use “Log in with facility email” below (needs internet this first time).`);
+      const cta = document.getElementById('toJoinCta'); if(cta) cta.classList.add('pulse');
+      return;
+    }
+    if(!(await checkPassword(account, password))){ showError('Incorrect password.'); return; }
+    if(roleHint && account.role !== roleHint){
+      showError(`This account is registered as ${account.role==='owner'?'Admin':'Staff'}, not ${roleHint==='owner'?'Admin':'Staff'}.`);
+      return;
+    }
+    await startSession(account, password);
+    currentTab = landingTab();   // admins land on Dashboard, staff on Sell / Dispense
+    await render();
+  };
   const toRestorePreLogin = document.getElementById('toRestorePreLogin');
   if(toRestorePreLogin){
     toRestorePreLogin.onclick = ()=> document.getElementById('preLoginRestoreInput').click();

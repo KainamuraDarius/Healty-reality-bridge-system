@@ -40,7 +40,7 @@ function authLayout(cardHtml, opts = {}){
         <div class="auth-aside-foot">${supportLineText()}</div>
       </aside>
       <main class="auth-main">
-        <div class="auth-card${opts.wide ? ' wide' : ''}">
+        <div class="auth-card${opts.wide ? ' wide' : ''}${opts.xwide ? ' xwide' : ''}">
           <div class="mobile-brand">
             <img src="${RHB_LOGO}" alt="">
             <div><strong>REALITY HEALTH BRIDGE</strong><span>Health facility stock book</span></div>

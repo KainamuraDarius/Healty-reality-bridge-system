@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS facilities (
   location         VARCHAR(300) NOT NULL DEFAULT '',
   contact          VARCHAR(100) NOT NULL DEFAULT '',
   email            VARCHAR(191) NOT NULL DEFAULT '',
+  facility_type    VARCHAR(30)  NOT NULL DEFAULT '', -- pharmacy | drug_shop | wholesale | vet | herbal | medical_clinic | maternity | dental | eye | medical_centre
   logo             MEDIUMTEXT   NULL,               -- small picture stored as text (data URL)
   stamp            MEDIUMTEXT   NULL,               -- digital stamp picture (data URL), printed on receipts/reports
   stamp_updated_at DATETIME(3)  NULL,               -- when the stamp last changed (newest wins)
@@ -59,6 +60,12 @@ CREATE TABLE IF NOT EXISTS facilities (
   terms_version    VARCHAR(20)  NOT NULL DEFAULT '', -- privacy policy + terms version the facility agreed to (server sets it)
   terms_accepted_at DATETIME(3) NULL,
   terms_accepted_by VARCHAR(200) NOT NULL DEFAULT '',
+  kyc_status       VARCHAR(12)  NOT NULL DEFAULT '', -- verification: '' | submitted | verified | rejected (set by RHS)
+  kyc_details      TEXT         NULL,               -- licence no., district, address, person in charge (JSON, from the app)
+  kyc_submitted_at DATETIME(3)  NULL,               -- when the super admin last submitted
+  kyc_note         VARCHAR(500) NOT NULL DEFAULT '', -- RHS: reason for a rejection / note
+  kyc_reviewed_at  DATETIME(3)  NULL,
+  kyc_reviewed_by  VARCHAR(200) NOT NULL DEFAULT '',
   suspended        TINYINT(1)   NOT NULL DEFAULT 0,  -- set ONLY by the RHS admin site
   suspended_reason VARCHAR(300) NOT NULL DEFAULT '',
   created_at       DATETIME(3)  NOT NULL,
@@ -66,7 +73,8 @@ CREATE TABLE IF NOT EXISTS facilities (
   deleted          TINYINT(1)   NOT NULL DEFAULT 0,
   server_seq       BIGINT UNSIGNED NOT NULL,
   KEY idx_fac_seq (facility_id, server_seq),
-  KEY idx_email (email)
+  KEY idx_email (email),
+  KEY idx_kyc (kyc_status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ---------------------------------------------------------------------
@@ -256,6 +264,7 @@ CREATE TABLE IF NOT EXISTS facility_documents (
   facility_id VARCHAR(36)  NOT NULL,
   device_id   VARCHAR(40)  NOT NULL DEFAULT '',
   kind        VARCHAR(20)  NOT NULL DEFAULT 'certificate',
+  doc_type    VARCHAR(30)  NOT NULL DEFAULT '',          -- verification document: operating_licence | practising_licence | business_registration | national_id
   title       VARCHAR(200) NOT NULL DEFAULT '',   -- e.g. "NDA operating licence 2026"
   file_name   VARCHAR(200) NOT NULL DEFAULT '',
   mime        VARCHAR(100) NOT NULL DEFAULT '',
