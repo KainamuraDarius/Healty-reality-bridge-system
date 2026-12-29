@@ -12,7 +12,7 @@ const PBKDF2_ITERATIONS = 100000; // must match js/services/api-client.js
 const MAX_ROWS_PER_PUSH = 1000;
 const PULL_LIMIT        = 500;
 // Tables whose rows are large: at most this many per sync call.
-const PULL_LIMITS       = ['facility_documents' => 3];
+const PULL_LIMITS       = ['clinical_visits' => 100, 'clinical_documents' => 20, 'facility_documents' => 3];
 
 // Areas the super admin can tick for another admin (must match js/domain/accounts.js PERMISSIONS).
 const ADMIN_PERMISSIONS = ['finance', 'reports', 'records', 'staff', 'subscription', 'backup', 'devices'];
@@ -57,7 +57,7 @@ function person_may(array $u, string $perm): bool {
 }
 
 // Facility types chosen at sign-up (must match js/domain/facility-types.js and RHS-Admin/app/facility_types.php).
-const FACILITY_TYPES = ['pharmacy', 'drug_shop', 'wholesale', 'vet', 'herbal', 'medical_clinic', 'maternity', 'dental', 'eye', 'medical_centre'];
+const FACILITY_TYPES = ['pharmacy', 'drug_shop', 'wholesale', 'vet', 'herbal', 'medical_clinic', 'maternity', 'dental', 'eye', 'medical_centre', 'laboratory'];
 // KYC documents a facility uploads for verification (facility_documents.doc_type).
 const KYC_DOC_TYPES = ['operating_licence', 'practising_licence', 'business_registration', 'national_id'];
 // Verification details (kyc_details): a small JSON object of short texts.
@@ -159,6 +159,103 @@ function sync_tables(): array {
             'batch_id' => 'id', 'product_id' => 'id', 'qty_change' => 'int',
             'reason' => ['str', 300], 'adjusted_by' => ['str', 100],
         ], 'read' => []],
+        // Patient register, clinical encounters and canonical issued forms.
+        'patients' => ['write' => [
+            'patient_no' => ['str', 40], 'full_name' => ['str', 200], 'sex' => ['str', 20], 'date_of_birth' => 'date',
+            'phone' => ['str', 100], 'address' => ['str', 300], 'next_of_kin' => ['str', 200],
+            'next_of_kin_phone' => ['str', 100], 'allergies' => ['str', 2000], 'active' => 'bool',
+        ], 'read' => []],
+        'clinical_visits' => ['write' => [
+            'patient_id' => 'id', 'patient_no' => ['str', 40], 'visit_no' => ['str', 40], 'visit_date' => 'datetime',
+            'department' => ['str', 100], 'visit_type' => ['str', 80], 'chief_complaint' => ['str', 2000],
+            'history' => ['str', 5000], 'review_of_systems' => ['str', 5000], 'medical_history' => ['str', 3000],
+            'drug_history' => ['str', 3000], 'family_social_history' => ['str', 3000], 'vitals_json' => ['str', 3000],
+            'examination' => ['str', 5000], 'assessment' => ['str', 5000], 'investigations' => ['str', 3000],
+            'plan' => ['str', 5000], 'disposition' => ['str', 500], 'follow_up' => ['str', 500],
+            'clinician' => ['str', 100], 'status' => ['enum', ['open', 'completed', 'cancelled']],
+        ], 'read' => []],
+        'clinical_services' => ['write' => [
+            'code' => ['str', 40], 'name' => ['str', 200], 'department' => ['str', 100],
+            'description' => ['str', 500], 'price' => 'money', 'active' => 'bool',
+        ], 'read' => []],
+        'clinical_bills' => ['write' => [
+            'patient_id' => 'id', 'visit_id' => ['str', 36], 'patient_no' => ['str', 40], 'bill_no' => ['str', 50],
+            'total' => 'money', 'status' => ['enum', ['issued', 'cancelled']], 'issued_at' => 'datetime',
+            'issued_by' => ['str', 100], 'document_id' => ['str', 36],
+        ], 'read' => []],
+        'clinical_bill_items' => ['write' => [
+            'bill_id' => 'id', 'service_id' => 'id', 'service_code' => ['str', 40], 'service_name' => ['str', 200],
+            'quantity' => 'int', 'unit_price' => 'money', 'line_total' => 'money',
+        ], 'read' => []],
+        'clinical_payments' => ['write' => [
+            'bill_id' => 'id', 'amount' => 'money', 'paid_at' => 'datetime', 'method' => ['enum', ['cash', 'mobile_money', 'bank', 'other']],
+            'reference' => ['str', 100], 'recorded_by' => ['str', 100],
+        ], 'read' => []],
+        'clinical_documents' => ['write' => [
+            'patient_id' => 'id', 'visit_id' => ['str', 36], 'patient_no' => ['str', 40],
+            'doc_type' => ['enum', ['consultation', 'prescription', 'drug_chart', 'inpatient_drug_chart', 'referral', 'discharge', 'lab_request', 'bill', 'payment_receipt']],
+            'doc_no' => ['str', 50], 'title' => ['str', 200], 'payload_json' => 'text',
+            'status' => ['enum', ['draft', 'issued', 'amended', 'void']], 'issued_at' => 'datetime_null',
+            'issued_by' => ['str', 100], 'previous_document_id' => ['str', 36],
+        ], 'read' => ['content_hash' => ['str', 64]]],
+        // Lab catalogue and orders. Order items keep the test name/code/price snapshot
+        // so later catalogue edits never rewrite an existing bill.
+        'lab_tests' => ['write' => [
+            'code' => ['str', 40], 'name' => ['str', 200], 'department' => ['str', 80], 'sub_department' => ['str', 100],
+            'method' => ['str', 120], 'machine' => ['str', 120], 'sample_type' => ['str', 120], 'container' => ['str', 120],
+            'volume' => ['str', 80], 'fasting' => ['str', 80], 'collection_notes' => ['str', 500],
+            'sample_stability' => ['str', 160], 'turnaround_hours' => 'int', 'price' => 'money', 'active' => 'bool', 'template_json' => ['str', 6000],
+        ], 'read' => []],
+        'lab_orders' => ['write' => [
+            'lab_no' => ['str', 40], 'patient_name' => ['str', 200], 'patient_no' => ['str', 40], 'age' => 'int',
+            'sex' => ['str', 20], 'phone' => ['str', 100], 'requester' => ['str', 200],
+            'priority' => ['enum', ['routine', 'urgent', 'emergency']], 'clinical_info' => ['str', 2000],
+            'status' => ['enum', ['ordered', 'cancelled']], 'total' => 'money', 'ordered_by' => ['str', 100],
+        ], 'read' => []],
+        'lab_order_items' => ['write' => [
+            'order_id' => 'id', 'test_id' => 'id', 'test_code' => ['str', 40], 'test_name' => ['str', 200],
+            'department' => ['str', 80], 'unit_price' => 'money', 'quantity' => 'int', 'line_total' => 'money', 'template_json' => ['str', 6000], 'result_data' => ['str', 12000], 'previous_result_id' => ['str', 36],
+            'specimen_status' => ['enum', ['pending', 'collected', 'received', 'accepted', 'rejected']], 'specimen_type' => ['str', 120],
+            'collected_at' => 'datetime_null', 'collected_by' => ['str', 100], 'received_at' => 'datetime_null', 'rejection_reason' => ['str', 500],
+            'result_status' => ['enum', ['pending', 'entered', 'verified', 'released', 'amended']], 'result_text' => ['str', 8000],
+            'interpretation' => ['str', 2000], 'technologist' => ['str', 100], 'verified_by' => ['str', 100],
+            'verified_at' => 'datetime_null', 'released_at' => 'datetime_null',
+        ], 'read' => ['result_hash' => ['str', 64]]],
+        'lab_order_payments' => ['write' => [
+            'order_id' => 'id', 'amount' => 'money', 'paid_at' => 'datetime', 'method' => ['enum', ['cash', 'mobile_money', 'bank', 'other']],
+            'reference' => ['str', 100], 'recorded_by' => ['str', 100],
+        ], 'read' => []],
+        'expense_vouchers' => ['write' => [
+            'voucher_no' => ['str', 50], 'expense_date' => 'date', 'category' => ['str', 100], 'payee' => ['str', 200],
+            'reference' => ['str', 100], 'method' => ['enum', ['cash', 'mobile_money', 'bank', 'other']],
+            'items_json' => ['str', 12000], 'total' => 'money', 'status' => ['enum', ['issued', 'void']],
+            'issued_at' => 'datetime', 'issued_by' => ['str', 100], 'approved_by' => ['str', 100],
+        ], 'read' => ['content_hash' => ['str', 64]]],
+        'payroll_records' => ['write' => [
+            'payroll_no' => ['str', 50], 'pay_period' => ['str', 7], 'employee_no' => ['str', 60], 'employee_name' => ['str', 200], 'days_worked' => 'int',
+            'earnings_json' => ['str', 12000], 'deductions_json' => ['str', 12000], 'gross_pay' => 'money',
+            'total_deductions' => 'money', 'net_pay' => 'money', 'method' => ['enum', ['cash', 'mobile_money', 'bank', 'other']],
+            'reference' => ['str', 100], 'status' => ['enum', ['issued', 'void']], 'issued_at' => 'datetime',
+            'issued_by' => ['str', 100], 'approved_by' => ['str', 100],
+        ], 'read' => ['content_hash' => ['str', 64]]],
+        'wholesale_orders' => ['write' => [
+            'order_no' => ['str', 50], 'customer_name' => ['str', 200], 'contact' => ['str', 100], 'order_date' => 'date',
+            'expected_date' => 'date', 'status' => ['enum', ['confirmed', 'fulfilled', 'cancelled']], 'items_json' => ['str', 12000],
+            'total' => 'money', 'notes' => ['str', 2000], 'sale_id' => ['str', 36], 'created_by' => ['str', 100],
+        ], 'read' => ['content_hash' => ['str', 64]]],
+        'vet_clients' => ['write' => [
+            'client_no' => ['str', 50], 'name' => ['str', 200], 'phone' => ['str', 100], 'address' => ['str', 300], 'notes' => ['str', 2000], 'active' => 'bool',
+        ], 'read' => []],
+        'vet_animals' => ['write' => [
+            'client_id' => 'id', 'animal_no' => ['str', 50], 'name' => ['str', 160], 'species' => ['str', 100], 'breed' => ['str', 100],
+            'sex' => ['enum', ['unknown', 'female', 'male']], 'date_of_birth' => 'date', 'weight_kg' => 'money', 'notes' => ['str', 2000], 'active' => 'bool',
+        ], 'read' => []],
+        'vet_visits' => ['write' => [
+            'visit_no' => ['str', 50], 'client_id' => 'id', 'animal_id' => 'id', 'visit_date' => 'datetime', 'reason' => ['str', 1000],
+            'history' => ['str', 4000], 'findings' => ['str', 4000], 'diagnosis' => ['str', 2000], 'treatment' => ['str', 4000],
+            'medicines_json' => ['str', 6000], 'follow_up' => 'date', 'status' => ['enum', ['open', 'closed', 'void']],
+            'clinician' => ['str', 100], 'closed_at' => 'datetime_null', 'closed_by' => ['str', 100], 'sale_id' => ['str', 36],
+        ], 'read' => ['content_hash' => ['str', 64]]],
         // Operational certificates / licences of the facility (picture or PDF as a data URL).
         // Kept last: rows are big, so the pull sends only a few at a time (PULL_LIMITS).
         'facility_documents' => ['write' => [
@@ -221,6 +318,41 @@ function client_ip(): string { return substr($_SERVER['REMOTE_ADDR'] ?? '', 0, 4
 // Time, ids, sequence numbers
 // ---------------------------------------------------------------------
 function now_ms(): string { return (new DateTime('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.v'); }
+function clinical_document_hash(string $type, string $docNo, string $payload): string {
+    return hash('sha256', $type . "\n" . $docNo . "\n" . $payload);
+}
+function lab_result_hash(array $row): string {
+    $fields = [];
+    foreach (['order_id', 'test_code', 'test_name', 'specimen_type', 'collected_at', 'template_json', 'result_data', 'result_text', 'interpretation', 'technologist', 'verified_by', 'verified_at', 'released_at'] as $key) $fields[$key] = $row[$key] ?? null;
+    // Preserve hashes created before update 14 for original results; include the lineage link
+    // on new corrected versions where it has a value.
+    if (!empty($row['previous_result_id'])) $fields['previous_result_id'] = $row['previous_result_id'];
+    return hash('sha256', 'lab-result' . "\n" . (string)($row['id'] ?? '') . "\n" . json_encode($fields, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+}
+function expense_voucher_hash(array $row): string {
+    $fields = [];
+    foreach (['voucher_no', 'expense_date', 'category', 'payee', 'reference', 'method', 'items_json', 'total', 'issued_at', 'issued_by', 'approved_by'] as $key) $fields[$key] = $row[$key] ?? null;
+    $fields['total'] = number_format((float)($row['total'] ?? 0), 2, '.', '');
+    return hash('sha256', 'expense-voucher' . "\n" . (string)($row['id'] ?? '') . "\n" . json_encode($fields, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+}
+function payroll_record_hash(array $row): string {
+    $fields = [];
+    foreach (['payroll_no', 'pay_period', 'employee_no', 'employee_name', 'days_worked', 'earnings_json', 'deductions_json', 'gross_pay', 'total_deductions', 'net_pay', 'method', 'reference', 'issued_at', 'issued_by', 'approved_by'] as $key) $fields[$key] = $row[$key] ?? null;
+    foreach (['gross_pay', 'total_deductions', 'net_pay'] as $key) $fields[$key] = number_format((float)($row[$key] ?? 0), 2, '.', '');
+    $fields['days_worked'] = (int)($row['days_worked'] ?? 0);
+    return hash('sha256', 'payroll-record' . "\n" . (string)($row['id'] ?? '') . "\n" . json_encode($fields, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+}
+function wholesale_order_hash(array $row): string {
+    $fields = [];
+    foreach (['order_no', 'customer_name', 'contact', 'order_date', 'expected_date', 'items_json', 'total', 'notes', 'created_by'] as $key) $fields[$key] = $row[$key] ?? null;
+    $fields['total'] = number_format((float)($row['total'] ?? 0), 2, '.', '');
+    return hash('sha256', 'wholesale-order' . "\n" . (string)($row['id'] ?? '') . "\n" . json_encode($fields, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+}
+function vet_visit_hash(array $row): string {
+    $fields = [];
+    foreach (['visit_no', 'client_id', 'animal_id', 'visit_date', 'reason', 'history', 'findings', 'diagnosis', 'treatment', 'medicines_json', 'follow_up', 'clinician', 'closed_at', 'closed_by', 'sale_id'] as $key) $fields[$key] = $row[$key] ?? null;
+    return hash('sha256', 'vet-visit' . "\n" . (string)($row['id'] ?? '') . "\n" . json_encode($fields, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+}
 
 // '2026-11-19T10:22:33.123Z' (any ISO form) -> '2026-11-19 10:22:33.123' in UTC, or null.
 function to_db_datetime($v): ?string {
@@ -329,6 +461,74 @@ function normalize_row(string $table, $row, string $facilityId, string $tokenDev
         if (!in_array($out['facility_type'], FACILITY_TYPES, true)) $out['facility_type'] = '';
         $out['kyc_details'] = clean_kyc_details($out['kyc_details']);
     }
+    if ($table === 'lab_tests') {
+        if ($out['code'] === '' || $out['name'] === '' || $out['department'] === '' || $out['price'] < 0) return [null, 'test code, name, department and non-negative price are required'];
+        $template = json_decode((string)$out['template_json'], true);
+        if ($out['template_json'] !== '' && (!is_array($template) || count($template) > 80)) return [null, 'test result template must be valid JSON with no more than 80 fields'];
+        $labels = [];
+        foreach (is_array($template) ? $template : [] as $field) {
+            if (!is_array($field) || trim((string)($field['label'] ?? '')) === '' || !in_array($field['type'] ?? '', ['number', 'text', 'select'], true)) return [null, 'test result template contains an invalid field'];
+            $labelKey = mb_strtolower(trim((string)$field['label']));
+            if (isset($labels[$labelKey])) return [null, 'test result template field labels must be unique'];
+            $labels[$labelKey] = true;
+            if (($field['type'] ?? '') === 'select' && !is_array($field['options'] ?? null)) return [null, 'choice fields need a list of options'];
+        }
+    }
+    if ($table === 'patients' && ($out['patient_no'] === '' || $out['full_name'] === '')) return [null, 'patient number and full name are required'];
+    if ($table === 'clinical_visits' && ($out['visit_no'] === '' || $out['clinician'] === '')) return [null, 'visit number and clinician are required'];
+    if ($table === 'clinical_services' && ($out['code'] === '' || $out['name'] === '' || $out['price'] < 0)) return [null, 'service code, name and non-negative price are required'];
+    if ($table === 'clinical_bills' && ($out['bill_no'] === '' || $out['total'] < 0 || $out['document_id'] === '')) return [null, 'bill number, total and issued document are required'];
+    if ($table === 'clinical_bill_items' && ($out['service_name'] === '' || $out['quantity'] < 1 || $out['unit_price'] < 0 || abs($out['line_total'] - $out['quantity'] * $out['unit_price']) > 0.01)) return [null, 'invalid clinical bill line'];
+    if ($table === 'clinical_payments' && $out['amount'] <= 0) return [null, 'payment must be above zero'];
+    if ($table === 'clinical_documents') {
+        if (strlen((string)$out['payload_json']) > 100000 || !is_array(json_decode((string)$out['payload_json'], true))) return [null, 'clinical document content must be valid JSON under 100 KB'];
+        if ($out['status'] !== 'draft' && ($out['doc_no'] === '' || trim((string)$out['payload_json']) === '' || $out['issued_at'] === null)) return [null, 'issued documents need a number, content and issue time'];
+    }
+    if ($table === 'lab_orders' && ($out['patient_name'] === '' || $out['total'] < 0)) return [null, 'patient name and non-negative total are required'];
+    if ($table === 'lab_order_items') {
+        if ($out['test_name'] === '' || $out['quantity'] < 1 || $out['unit_price'] < 0 || abs($out['line_total'] - $out['unit_price'] * $out['quantity']) > 0.01) return [null, 'invalid test order line'];
+        foreach (['template_json', 'result_data'] as $jsonColumn) {
+            if ($out[$jsonColumn] !== '' && !is_array(json_decode((string)$out[$jsonColumn], true))) return [null, "$jsonColumn must contain a JSON object or array"];
+        }
+    }
+    if ($table === 'expense_vouchers') {
+        $items = json_decode((string)$out['items_json'], true);
+        if (!is_array($items) || !$items || count($items) > 50) return [null, 'expense voucher must contain between 1 and 50 item lines'];
+        $sum = 0.0;
+        foreach ($items as $item) {
+            if (!is_array($item) || trim((string)($item['description'] ?? '')) === '' || !is_numeric($item['amount'] ?? null) || (float)$item['amount'] <= 0) return [null, 'expense voucher contains an invalid item line'];
+            $sum += (float)$item['amount'];
+        }
+        if ($out['voucher_no'] === '' || $out['expense_date'] === null || $out['payee'] === '' || $out['category'] === '' || $out['issued_by'] === '' || $out['issued_at'] === null || abs($sum - (float)$out['total']) > 0.01) return [null, 'expense voucher details and matching total are required'];
+    }
+    if ($table === 'payroll_records') {
+        $earnings = json_decode((string)$out['earnings_json'], true); $deductions = json_decode((string)$out['deductions_json'], true);
+        if ($out['payroll_no'] === '' || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string)$out['pay_period']) || $out['employee_name'] === '' || $out['days_worked'] < 0 || $out['days_worked'] > 31 || !is_array($earnings) || !$earnings || !is_array($deductions)) return [null, 'payroll record details are invalid'];
+        $gross = 0.0; $deduct = 0.0;
+        foreach ([[$earnings, 'earnings'], [$deductions, 'deductions']] as [$items, $label]) foreach ($items as $item) {
+            if (!is_array($item) || trim((string)($item['description'] ?? '')) === '' || !is_numeric($item['amount'] ?? null) || (float)$item['amount'] < 0) return [null, "invalid payroll $label line"];
+            if ($label === 'earnings') $gross += (float)$item['amount']; else $deduct += (float)$item['amount'];
+        }
+        if ($out['issued_at'] === null || $out['issued_by'] === '' || abs($gross - (float)$out['gross_pay']) > 0.01 || abs($deduct - (float)$out['total_deductions']) > 0.01 || abs($gross - $deduct - (float)$out['net_pay']) > 0.01 || $out['net_pay'] < 0) return [null, 'payroll totals do not match the listed earnings and deductions'];
+    }
+    if ($table === 'wholesale_orders') {
+        $items = json_decode((string)$out['items_json'], true); $sum = 0.0;
+        if (!is_array($items) || !$items || count($items) > 100) return [null, 'wholesale order must contain between 1 and 100 item lines'];
+        foreach ($items as $item) {
+            if (!is_array($item) || !valid_id((string)($item['product_id'] ?? ''), 36) || trim((string)($item['product_name'] ?? '')) === '' || !is_numeric($item['qty'] ?? null) || (int)$item['qty'] < 1 || !is_numeric($item['unit_price'] ?? null) || (float)$item['unit_price'] < 0) return [null, 'wholesale order contains an invalid line'];
+            $sum += (int)$item['qty'] * (float)$item['unit_price'];
+        }
+        if ($out['order_no'] === '' || $out['customer_name'] === '' || $out['order_date'] === null || $out['created_by'] === '' || abs($sum - (float)$out['total']) > 0.01) return [null, 'wholesale order details and matching total are required'];
+    }
+    if ($table === 'vet_visits') {
+        $meds = json_decode((string)$out['medicines_json'], true);
+        if ($out['visit_no'] === '' || $out['reason'] === '' || $out['clinician'] === '' || !is_array($meds)) return [null, 'veterinary visit details are invalid'];
+        foreach ($meds as $medicine) if (!is_string($medicine) || trim($medicine) === '') return [null, 'medicine notes must be a list of names'];
+        if ($out['status'] === 'closed' && ($out['closed_at'] === null || $out['closed_by'] === '' || $out['diagnosis'] === '' || $out['treatment'] === '')) return [null, 'closed visits need diagnosis, treatment and sign-off'];
+    }
+    if ($table === 'vet_clients' && trim((string)$out['name']) === '') return [null, 'client name is required'];
+    if ($table === 'vet_animals' && (trim((string)$out['name']) === '' || trim((string)$out['species']) === '')) return [null, 'animal name and species are required'];
+    if ($table === 'lab_order_payments' && $out['amount'] <= 0) return [null, 'payment amount must be above zero'];
     if ($table === 'facility_documents' && !in_array($out['doc_type'], KYC_DOC_TYPES, true)) $out['doc_type'] = '';
     $fileErr = check_file_columns($table, $out);
     if ($fileErr) return [null, $fileErr];
@@ -794,7 +994,8 @@ function signup_alert_after_reply(array $fac): void {
 function facility_type_label(string $t): string {
     $labels = ['pharmacy' => 'Pharmacy (retail)', 'drug_shop' => 'Drug shop', 'wholesale' => 'Wholesale pharmacy / distributor',
         'vet' => 'Veterinary drug shop / agro-vet', 'herbal' => 'Herbal / complementary medicine shop', 'medical_clinic' => 'Medical clinic',
-        'maternity' => 'Maternity home / nursing home', 'dental' => 'Dental clinic', 'eye' => 'Eye clinic', 'medical_centre' => 'Medical centre / polyclinic'];
+        'maternity' => 'Maternity home / nursing home', 'dental' => 'Dental clinic', 'eye' => 'Eye clinic', 'medical_centre' => 'Medical centre / polyclinic',
+        'laboratory' => 'Laboratory / diagnostic centre'];
     return $labels[$t] ?? 'Not chosen yet';
 }
 

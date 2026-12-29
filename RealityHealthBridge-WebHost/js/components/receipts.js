@@ -46,6 +46,7 @@ function buildReceiptHtml(sale){
       <div class="rc-sign-line">Date: ${new Date(sale.date).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}</div>
       ${printStampHtml('rc')}
     </div>
+    ${verificationQrHtml('sale', sale.id, ROWS.sales.get(sale.id)?.synced === 1)}
     <div class="rc-foot">Thank you for your purchase.<br>Keep this receipt for any queries.</div>
   </div>
   `;
@@ -69,7 +70,7 @@ function openReceiptModal(sale, opts = {}){
 }
 
 // ---------- Balance payments (customer returning to pay off a credit sale) ----------
-function buildBalancePaymentReceiptHtml(sale, paymentAmount, paymentDate){
+function buildBalancePaymentReceiptHtml(sale, paymentAmount, paymentDate, paymentId){
   const paidToDate = sale.amountPaid!==undefined ? sale.amountPaid : sale.total;
   const balance = Math.max(0, sale.total - paidToDate);
   const id = STATE.settings.identity;
@@ -99,6 +100,7 @@ function buildBalancePaymentReceiptHtml(sale, paymentAmount, paymentDate){
       <div class="rc-sign-line">Date: ${new Date(paymentDate).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}</div>
       ${printStampHtml('rc')}
     </div>
+    ${verificationQrHtml('payment', paymentId, ROWS.sale_payments.get(paymentId)?.synced === 1)}
     <div class="rc-foot">Thank you for your payment.<br>Keep this receipt for any queries.</div>
   </div>
   `;
@@ -128,11 +130,12 @@ function openBalancePaymentModal(saleId){
     const paymentDate = new Date().toISOString();
     sale.amountPaid = paidToDate + amount;
     if(!sale.paymentHistory) sale.paymentHistory = [];
-    sale.paymentHistory.push({ date: paymentDate, amount, recordedBy: session.username });
+    const payment = { id:uuid(), date: paymentDate, amount, recordedBy: session.username };
+    sale.paymentHistory.push(payment);
     await saveSales();
     closeModal();
     toast('Payment recorded.', 'success');
-    const receiptHtml = buildBalancePaymentReceiptHtml(sale, amount, paymentDate);
+    const receiptHtml = buildBalancePaymentReceiptHtml(sale, amount, paymentDate, payment.id);
     openModal(`
       <h2>Payment recorded</h2>
       ${receiptHtml}

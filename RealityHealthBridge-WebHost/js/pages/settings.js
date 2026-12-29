@@ -82,8 +82,8 @@ function settingsPharmacyFormHtml(){
           <div class="field span-all"><label for="fpName">Facility name</label><input type="text" id="fpName" value="${esc(id.name)}" required></div>
           <div class="field span-all"><span class="label">Type of facility</span><div class="fp-type">${esc(facilityTypeLabel(id.facilityType) || 'Not chosen yet')} ${kycState().state === 'verified' ? `<span class="xsmall subtle">${icon('lock')} Fixed once verified</span>` : `<a data-goto-kyc role="button" tabindex="0">Change under Registration &amp; verification</a>`}</div></div>
           <div class="field span-all"><label for="fpSlogan">Slogan / motto <span class="label-opt">(optional)</span></label><input type="text" id="fpSlogan" value="${esc(id.slogan)}"></div>
-          <div class="field"><label for="fpLocation">Location</label><input type="text" id="fpLocation" value="${esc(id.location)}" required></div>
-          <div class="field"><label for="fpContact">Phone</label><input type="tel" id="fpContact" value="${esc(id.contact)}" required></div>
+          <div class="field"><label for="fpLocation">Location <span class="label-opt">(optional)</span></label><input type="text" id="fpLocation" value="${esc(id.location)}"></div>
+          <div class="field"><label for="fpContact">Phone <span class="label-opt">(optional)</span></label><input type="tel" id="fpContact" value="${esc(id.contact)}"></div>
           <div class="field span-all"><label for="fpEmail">Facility email</label><input type="email" id="fpEmail" value="${esc(id.email)}" required></div>
           <div class="field span-all">
             <label for="fpLogo">Logo <span class="label-opt">(optional — square pictures look best)</span></label>
@@ -204,7 +204,7 @@ function wireSettings(){
     form.onsubmit = async (e)=>{
       e.preventDefault();
       const name = v('fpName'), slogan = v('fpSlogan'), location = v('fpLocation'), contact = v('fpContact'), email = v('fpEmail');
-      if(!name || !location || !contact || !email){ toast('Name, location, phone and a facility email are required.', 'error'); return; }
+      if(!name || !email){ toast('Facility name and a facility email are required.', 'error'); return; }
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ toast('Please enter a valid facility email address.', 'error'); return; }
       const payload = { name, slogan, location, contact, email };
       const logoFile = document.getElementById('fpLogo').files[0];

@@ -4,31 +4,44 @@
 // Every page lives in its own file under js/pages/ and exposes a view (returns HTML)
 // and an optional wire function (attaches its event handlers after rendering).
 const PAGES = {
-  dashboard: { label:'Dashboard',       short:'Home',      icon:'home',      view:()=>viewDashboard(), wire:()=>wireDashboard() },
-  stockin:   { label:'Stock In',        short:'Stock In',  icon:'truck',     view:()=>viewStockIn(),   wire:()=>wireStockIn() },
-  sell:      { label:'Sell / Dispense', short:'Sell',      icon:'pill',      view:()=>viewSell(),      wire:()=>wireSell() },
-  inventory: { label:'Inventory',       short:'Inventory', icon:'package',   view:()=>viewInventory(), wire:()=>wireInventory() },
-  sales:     { label:'Sales Log',       short:'Sales',     icon:'receipt',   view:()=>viewSalesLog(),  wire:()=>wireSalesLog() },
-  expiry:    { label:'Expiry Watch',    short:'Expiry',    icon:'hourglass', view:()=>viewExpiry(),    wire:()=>{} },
-  reports:   { label:'Reports',         short:'Reports',   icon:'barChart',  view:()=>viewReports(),   wire:()=>wireReports(), ownerOnly:true, perm:'reports' },
+  dashboard: { label:'Dashboard',       short:'Home',      icon:'home',      view:()=>isLaboratory() ? viewLabDashboard() : isClinic() ? viewClinicalDashboard() : isWholesale() ? viewWholesaleDashboard() : isVeterinary() ? viewVeterinaryDashboard() : viewDashboard(), wire:()=>isLaboratory() ? wireLabDashboard() : isClinic() ? wireClinicalDashboard() : isWholesale() ? wireWholesaleDashboard() : isVeterinary() ? wireVeterinaryDashboard() : wireDashboard() },
+  stockin:   { label:'Stock In',        short:'Stock In',  icon:'truck',     view:()=>viewStockIn(),   wire:()=>wireStockIn(), facilityTypes:['pharmacy','drug_shop','wholesale','vet','herbal','medical_clinic','medical_centre','maternity'] },
+  sell:      { label:'Sell / Dispense', short:'Sell',      icon:'pill',      view:()=>viewSell(),      wire:()=>wireSell(), facilityTypes:['pharmacy','drug_shop','vet','herbal','medical_clinic','medical_centre','maternity'] },
+  inventory: { label:'Inventory',       short:'Inventory', icon:'package',   view:()=>viewInventory(), wire:()=>wireInventory(), facilityTypes:['pharmacy','drug_shop','wholesale','vet','herbal','medical_clinic','medical_centre','maternity'] },
+  sales:     { label:'Sales Log',       short:'Sales',     icon:'receipt',   view:()=>viewSalesLog(),  wire:()=>wireSalesLog(), facilityTypes:['pharmacy','drug_shop','wholesale','vet','herbal','medical_clinic','medical_centre','maternity'] },
+  expiry:    { label:'Expiry Watch',    short:'Expiry',    icon:'hourglass', view:()=>viewExpiry(),    wire:()=>{}, facilityTypes:['pharmacy','drug_shop','wholesale','vet','herbal','medical_clinic','medical_centre','maternity'] },
+  reports:   { label:'Reports',         short:'Reports',   icon:'barChart',  view:()=>viewReports(),   wire:()=>wireReports(), ownerOnly:true, perm:'reports', facilityTypes:['pharmacy','drug_shop','wholesale','vet','herbal','medical_clinic','medical_centre','maternity'] },
   team:      { label:'Team',            short:'Team',      icon:'users',     view:()=>viewTeam(),      wire:()=>wireTeam(),    ownerOnly:true },
-  finance:   { label:'Finance',         short:'Finance',   icon:'wallet',    view:()=>viewFinance(),   wire:()=>wireFinance(), ownerOnly:true, perm:'finance' },
+  finance:   { label:'Finance',         short:'Finance',   icon:'wallet',    view:()=>viewFinance(),   wire:()=>wireFinance(), ownerOnly:true, perm:'finance', facilityTypes:['pharmacy','drug_shop','wholesale','vet','herbal','medical_clinic','medical_centre','maternity','dental','eye','laboratory'] },
   system:    { label:'System',          short:'System',    icon:'shield',    view:()=>viewSystem(),    wire:()=>wireSystem(),  ownerOnly:true },
-  settings:  { label:'Settings',        short:'Settings',  icon:'settings',  view:()=>viewSettings(),  wire:()=>wireSettings() }
+  settings:  { label:'Settings',        short:'Settings',  icon:'settings',  view:()=>viewSettings(),  wire:()=>wireSettings() },
+  laborders: { label:'Orders & billing', short:'Orders',    icon:'receipt',   view:()=>viewLabOrders(), wire:()=>wireLabOrders(), facilityTypes:['laboratory'] },
+  labtests:  { label:'Test catalogue',   short:'Tests',     icon:'database',  view:()=>viewLabTests(),  wire:()=>wireLabTests(), facilityTypes:['laboratory'], superAdminOnly:true },
+  wholesale: { label:'Wholesale orders', short:'Orders', icon:'truck', view:()=>viewWholesale(), wire:()=>wireWholesale(), facilityTypes:['wholesale'] },
+  veterinary:{ label:'Clients & animals', short:'Animals', icon:'shield', view:()=>viewVeterinary(), wire:()=>wireVeterinary(), facilityTypes:['vet'] },
+  clinical:  { label:'Patients & visits',short:'Patients',  icon:'stethoscope',view:()=>viewClinicalRecords(),wire:()=>wireClinicalRecords(),facilityTypes:['medical_clinic','medical_centre','maternity','dental','eye']},
+  clinicbilling:{label:'Services & billing',short:'Billing',icon:'wallet',view:()=>viewClinicalBilling(),wire:()=>wireClinicalBilling(),facilityTypes:['medical_clinic','medical_centre','maternity','dental','eye']}
 };
-const NAV_ORDER = ['dashboard','sell','stockin','inventory','sales','expiry','reports','team','finance','system','settings'];
-const NAV_PRIMARY = ['dashboard','sell','stockin','inventory']; // shown on the phone's bottom bar; the rest live under "More"
+const NAV_ORDER = ['dashboard','clinical','clinicbilling','laborders','labtests','wholesale','veterinary','sell','stockin','inventory','sales','expiry','reports','team','finance','system','settings'];
+const NAV_PRIMARY = ['dashboard','clinical','clinicbilling','laborders','labtests','wholesale','veterinary','sell','stockin','inventory']; // shown on the phone's bottom bar; the rest live under "More"
 // Sidebar groups (desktop). Pages a role can't open are left out.
-const NAV_GROUPS = [['Counter', ['dashboard','sell','stockin']], ['Records', ['inventory','sales','expiry','reports']], ['Manage', ['team','finance','system','settings']]];
+const NAV_GROUPS = [['Counter', ['dashboard','sell','stockin']], ['Wholesale', ['wholesale']], ['Veterinary', ['veterinary']], ['Clinical care', ['clinical','clinicbilling']], ['Records', ['inventory','sales','expiry','reports']], ['Lab work', ['laborders','labtests']], ['Manage', ['team','finance','system','settings']]];
 const isOwner = () => !!(session && session.role==='owner');
+const facilityAllowsPage = id => {
+  const p = PAGES[id];
+  if(!p) return false;
+  if(p.facilityTypes && !p.facilityTypes.includes(facilityTypeId())) return false;
+  if(isLaboratory() && p.nonLabOnly) return false;
+  return true;
+};
 // May the logged-in person open this page? Admin-only pages, plus the super admin's ticks (perm).
 // Until the facility's registration is submitted, only Settings (where it is finished) opens.
-const pageAllowed = id => !!PAGES[id] && (!PAGES[id].ownerOnly || isOwner()) && (!PAGES[id].perm || can(PAGES[id].perm))
+const pageAllowed = id => facilityAllowsPage(id) && (!PAGES[id].ownerOnly || isOwner()) && (!PAGES[id].superAdminOnly || isSuperAdmin()) && (!PAGES[id].perm || can(PAGES[id].perm))
   && (!kycBlocksApp() || id === 'settings');
 // "SUPER ADMIN" / "ADMIN" / "STAFF" chip
 const roleChipHtml = () => `<span class="role-chip ${isOwner()?'owner':''}">${isOwner() ? (isSuperAdmin() ? 'SUPER ADMIN' : 'ADMIN') : 'STAFF'}</span>`;
 // Where each role lands after logging in: admins see the Dashboard, staff go straight to selling.
-const landingTab = () => kycBlocksApp() ? 'settings' : isOwner() ? 'dashboard' : 'sell';
+const landingTab = () => kycBlocksApp() ? 'settings' : (isLaboratory() || isClinic() || isOwner()) ? 'dashboard' : 'sell';
 
 // ---------- Render root ----------
 async function render(){
@@ -99,7 +112,7 @@ async function render(){
       <aside class="sidebar" aria-label="Main menu">
         <div class="side-brand">
           <img src="${RHB_LOGO}" alt="">
-          <div class="side-brand-text"><strong>Reality Health Bridge</strong><span>Stock &amp; sales book</span></div>
+          <div class="side-brand-text"><strong>Reality Health Bridge</strong><span>${isLaboratory()?'Laboratory system':isClinic()?'Clinical care system':'Stock &amp; sales book'}</span></div>
         </div>
         <div class="side-facility">
           ${idn && idn.logo ? `<img src="${idn.logo}" alt="">` : `<span class="side-facility-ic">${icon('building')}</span>`}
@@ -139,7 +152,7 @@ async function render(){
           ${kycBannerHtml() ? `<div class="banner-area">${kycBannerHtml()}</div>` : ''}
           <div id="annArea" class="banner-area" hidden></div>
           <div id="tabContent"></div>
-          <div class="footer-note">Keep this book updated daily — NDA inspections check stock, batch &amp; expiry records.</div>
+          <div class="footer-note">${isLaboratory()?'Record each order, specimen and released result as work progresses.':isClinic()?'Keep patient visits and issued forms complete, signed and verifiable.':'Keep this book updated daily — NDA inspections check stock, batch &amp; expiry records.'}</div>
         </div>
       </div>
     </div>

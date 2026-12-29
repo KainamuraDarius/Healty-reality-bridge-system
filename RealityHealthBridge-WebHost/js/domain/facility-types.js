@@ -18,6 +18,7 @@ const FACILITY_TYPE_GROUPS = [
     { id:'dental',         label:'Dental clinic',                 hint:'Teeth and mouth care',                                   icon:'face' },
     { id:'eye',            label:'Eye clinic',                    hint:'Eye care and optical services',                          icon:'eye' },
     { id:'medical_centre', label:'Medical centre / polyclinic',   hint:'Several services, often with a lab and pharmacy',        icon:'building' },
+    { id:'laboratory',     label:'Laboratory / diagnostic centre', hint:'Provides medical tests and diagnostic services',         icon:'database' },
   ]},
 ];
 const FACILITY_TYPES = {};
@@ -28,6 +29,7 @@ function facilityTypeLabel(id = facilityTypeId()){ return FACILITY_TYPES[id] ? F
 // 'clinic' or 'outlet' (facilities that have not chosen a type yet count as outlets).
 function facilityKind(){ const t = FACILITY_TYPES[facilityTypeId()]; return t ? t.kind : 'outlet'; }
 const isClinic = () => facilityKind() === 'clinic';
+const isLaboratory = () => facilityTypeId() === 'laboratory';
 // The person a sale is for: a patient in a clinic, a customer in a shop.
 const personWord = (lower) => { const w = isClinic() ? 'Patient' : 'Customer'; return lower ? w.toLowerCase() : w; };
 const walkInWord = () => isClinic() ? 'Patient' : 'Walk-in customer';
@@ -74,13 +76,14 @@ const KYC_RULES = {
   dental:         { op:'Medical & Dental Practitioners Council licence for the dental clinic', pr:"The dentist's annual practising licence" },
   eye:            { op:'Facility licence for the eye clinic', pr:"The in-charge's practising licence" },
   medical_centre: { op:'Medical & Dental Practitioners Council facility licence', pr:"The medical director's annual practising licence" },
+  laboratory:    { op:'Laboratory operating licence or accreditation certificate', pr:"The laboratory in-charge's current professional practising licence" },
 };
 // [{ id, label, hint, required }] for a facility type.
 function kycDocsFor(typeId){
   const r = KYC_RULES[typeId] || { op:'Operating licence of the facility', pr:"The in-charge's practising licence" };
   return [
-    { id:'operating_licence',     label:KYC_DOC_TYPES.operating_licence.label,     hint:r.op, required:true },
-    { id:'practising_licence',    label:KYC_DOC_TYPES.practising_licence.label,    hint:r.pr, required:!r.prOptional },
+    { id:'operating_licence',     label:KYC_DOC_TYPES.operating_licence.label,     hint:r.op, required:false },
+    { id:'practising_licence',    label:KYC_DOC_TYPES.practising_licence.label,    hint:r.pr, required:false },
     { id:'business_registration', label:KYC_DOC_TYPES.business_registration.label, hint:'Certificate of incorporation or business name registration', required:false },
     { id:'national_id',           label:KYC_DOC_TYPES.national_id.label,           hint:'Front of the National ID or passport photo page', required:false },
   ];
@@ -88,9 +91,8 @@ function kycDocsFor(typeId){
 // Details asked on the verification page (saved as kyc_details on the facility).
 const KYC_FIELDS = ['licenceNo','district','address','tin','inChargeName','inChargeCadre','inChargeRegNo','inChargePhone'];
 function kycRequiredFields(typeId){
-  const req = ['licenceNo','district','address','inChargeName','inChargeCadre'];
-  if(!(KYC_RULES[typeId] && KYC_RULES[typeId].prOptional)) req.push('inChargeRegNo');
-  return req;
+  // Verification details vary by facility; let each facility submit what it currently has.
+  return [];
 }
 
 // Facilities registered before verification started are treated as verified (the server marks
@@ -124,10 +126,6 @@ function kycDocuments(docType){
 }
 // { done, total, missing:[labels] } for the verification checklist.
 function kycProgress(details, typeId){
-  const missing = [];
-  const fieldLabels = { licenceNo:'Operating licence number', district:'District', address:'Physical address', inChargeName:'Name of the person in charge', inChargeCadre:'Cadre of the person in charge', inChargeRegNo:'Professional registration number' };
-  if(!typeId) missing.push('Facility type');
-  kycRequiredFields(typeId).forEach(f=>{ if(!String((details || {})[f] || '').trim()) missing.push(fieldLabels[f]); });
-  kycDocsFor(typeId).filter(d=>d.required).forEach(d=>{ if(!kycDocuments(d.id).length) missing.push(d.label); });
+  const missing = typeId ? [] : ['Facility type'];
   return { missing, complete: missing.length === 0 };
 }

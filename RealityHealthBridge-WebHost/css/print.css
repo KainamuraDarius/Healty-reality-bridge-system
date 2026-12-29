@@ -21,6 +21,11 @@
 .receipt-doc .rc-total{ font-weight: 800; font-size: 14px; }
 .receipt-doc .rc-balance{ font-weight: 800; }
 .receipt-doc .rc-foot{ text-align: center; margin-top: 12px; font-size: 10.5px; color: #444; }
+.receipt-doc .rc-verify{ display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #888; color: #222; }
+.receipt-doc .rc-qr{ display: block; width: 72px; height: 72px; flex: 0 0 72px; }
+.receipt-doc .rc-qr svg{ display: block; width: 100%; height: 100%; }
+.receipt-doc .rc-verify > span:last-child{ display: grid; gap: 2px; font-size: 9px; line-height: 1.35; }
+.receipt-doc .rc-verify small{ font-size: 8.5px; }
 .receipt-doc .rc-extra{ font-size: 11.5px; line-height: 1.5; }
 .receipt-doc .rc-sign{ margin-top: 14px; position: relative; }
 .receipt-doc .rc-sign.has-stamp{ min-height: 96px; padding-right: 110px; }
@@ -33,6 +38,24 @@
 .rp-sign-lines{ display: grid; gap: 14px; font-size: 11px; color: #111; }
 .rp-sign-stamp{ text-align: center; font-size: 9.5px; color: #555; letter-spacing: .06em; text-transform: uppercase; }
 .receipt-doc .rc-sign-line{ margin-bottom: 10px; }
+.receipt .rc-verify{ display:flex; align-items:center; justify-content:center; gap:10px; margin-top:14px; padding-top:10px; border-top:1px dashed #888; color:#222; }
+.receipt .rc-qr{ display:block; width:72px; height:72px; flex:0 0 72px; }
+.receipt .rc-qr svg{ display:block; width:100%; height:100%; }
+.receipt .rc-verify > span:last-child{ display:grid; gap:2px; font-size:9px; line-height:1.35; }
+.receipt .rc-verify small{ font-size:8.5px; }
+.clinical-report{ width:100%; max-width:760px; margin:0 auto; padding:24px; color:#111; background:#fff; font:12px/1.5 "Inter",system-ui,sans-serif; }
+.clinical-report h2{ text-align:center; margin:16px 0; font-size:19px; }
+.clinical-print-field{ display:grid; grid-template-columns:minmax(145px, 1fr) 2.5fr; gap:12px; padding:7px 0; border-bottom:1px solid #ddd; break-inside:avoid; }
+.clinical-print-field strong{ color:#333; }
+.clinical-report .rc-head{ display:flex; align-items:center; gap:14px; border-bottom:2px solid #123; padding-bottom:10px; }
+.clinical-report .rc-head img{ width:56px; height:56px; object-fit:contain; }
+.clinical-report .rc-head strong,.clinical-report .rc-head span{ display:block; }
+.clinical-report .rc-meta{ display:flex; justify-content:space-between; gap:12px; margin:12px 0; }
+.clinical-invoice-lines{ width:100%; margin:12px 0; border-collapse:collapse; font:11px/1.4 "Inter",system-ui,sans-serif; }
+.clinical-invoice-lines th{ position:static; padding:6px; text-align:left; color:#111; background:#eee; border-bottom:1px solid #777; }
+.clinical-invoice-lines td{ padding:6px; border-bottom:1px solid #ddd; color:#111; }
+.clinical-invoice-lines .num{ text-align:right; white-space:nowrap; }
+.clinical-report .clinical-stamp{ display:flex; justify-content:flex-end; min-height:10px; }
 
 .report-doc{ font-family: "Inter", sans-serif; color: #111; width: 100%; }
 .report-doc .rp-logo{ text-align: center; }
@@ -54,6 +77,8 @@
   #receiptPrintArea, #receiptPrintArea *, #reportPrintArea, #reportPrintArea *{ visibility: visible; }
   #receiptPrintArea, #reportPrintArea{ display: block; position: absolute; top: 0; left: 0; width: 100%; }
   #receiptPrintArea .receipt-doc{ border: 0; margin: 0 auto; }
+  #receiptPrintArea .clinical-report{ max-width:none; padding:0; }
+  #receiptPrintArea .rc-verify{ page-break-inside:avoid; break-inside:avoid; }
   .corner-actions, .bottom-nav, .toast{ display: none !important; }
 }
 

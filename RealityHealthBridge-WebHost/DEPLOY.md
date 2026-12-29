@@ -43,8 +43,8 @@ The database `rmsugnxf_rhb` and user `rmsugnxf_rhbapi` already exist.
 5. Open `database/schema.sql` on your computer in a text editor (Notepad is fine). Select everything, copy,
    and paste it into the big box.
 6. Click **Go** (bottom right).
-7. On the left you should now see 12 tables: `adjustments, api_tokens, devices, facilities,
-   login_attempts, products, sale_items, sale_payments, sales, stock_batches, sync_counter, users`.
+7. On the left you should now see the tables from the current schema, including the original pharmacy tables,
+   patient and clinical tables, laboratory tables, expense vouchers, payroll records, wholesale orders, veterinary clients, animals and visits, and server-managed account tables. The schema currently creates 33 tables.
 
 Running the script a second time is safe: it only creates what is missing and never deletes anything.
 
@@ -196,6 +196,14 @@ run on top of the old one.
 | `database/update-5-feedback.sql` | feedback & star ratings from the app, read by RHS super admins on the admin Feedback page (server-only table) | 1.25 |
 | `database/update-6-standard-8-devices.sql` | Standard plan (and free trial) goes from 5 to 8 devices for existing facilities. Run it right **after** uploading the 1.25 files | 1.25 |
 | `database/update-7-privacy.sql` | who agreed to the Privacy Policy & Terms, and facilities' data deletion requests (server-only table). Run **before** the files | 1.25 |
+| `database/update-8-facility-types-kyc.sql` | facility-type registration and KYC metadata | facility experience release |
+| `database/update-9-laboratory-catalogue.sql` | laboratory test catalogue, priced orders and payments | laboratory workflow release |
+| `database/update-10-laboratory-specimen-results.sql` | specimen collection, per-test parameter templates, structured results and result fingerprints on each ordered test | laboratory workflow release |
+| `database/update-11-clinical-foundation.sql` | clinical patient register, visits, service catalogue, priced invoices, payments and canonical issued documents | clinical workflow release |
+| `database/update-12-expense-vouchers.sql` | offline-synced, immutable, itemized expense vouchers with QR verification | finance form release |
+| `database/update-13-payroll-records.sql` | finance-restricted, immutable payroll records and privacy-safe QR verification | payroll form release |
+| `database/update-14-laboratory-result-amendments.sql` | version links for audited laboratory result corrections | laboratory amendment release |
+| `database/update-15-wholesale-veterinary.sql` | wholesale orders and veterinary client, animal and visit records | wholesale / veterinary experience release |
 
 phpMyAdmin → click the database → **SQL** → paste the file → **Go**. "Duplicate column name" means it was already run — fine.
 Each file says at its top whether it goes **before** or **after** the files; see [MAINTENANCE.md → Database updates](../MAINTENANCE.md#6-database-updates).

@@ -8,7 +8,7 @@
 // The API (api/...) is never cached - the sync talks to the server directly.
 //
 // When you add, rename or remove a file: update PRECACHE below AND bump CACHE_NAME.
-const CACHE_NAME = 'rhb-cache-v28';
+const CACHE_NAME = 'rhb-cache-v38';
 const FONT_CACHE = 'rhb-fonts-v1';
 const NETWORK_TIMEOUT_MS = 4000;
 const SLOW_MODE_MS = 60 * 1000;
@@ -18,6 +18,7 @@ let slowUntil = 0; // while Date.now() < slowUntil, saved copies are served firs
 const PRECACHE = [
   './',
   './index.html',
+  './verify.html',
   './manifest.json',
   './config.js',
   './assets/img/logo.png',
@@ -35,6 +36,7 @@ const PRECACHE = [
   './js/theme-boot.js',
   './js/core/brand.js',
   './js/vendor/dexie.min.js',
+  './js/vendor/qrcode.js',
   './js/core/crypto.js',
   './js/core/utils.js',
   './js/core/localdb.js',
@@ -57,6 +59,8 @@ const PRECACHE = [
   './js/services/google-drive.js',
   './js/services/backup.js',
   './js/services/sync.js',
+  './js/services/verification-qr.js',
+  './js/verify.js',
   './js/services/privacy.js',
   './privacy.html',
   './terms.html',
@@ -86,6 +90,9 @@ const PRECACHE = [
   './js/pages/system.js',
   './js/pages/settings.js',
   './js/pages/verification.js',
+  './js/pages/laboratory.js',
+  './js/pages/clinical.js',
+  './js/pages/wholesale-vet.js',
   './js/app/shell.js',
   './js/main.js'
 ];

@@ -19,12 +19,12 @@ function renderFacilitySetupScreen(){
       <div class="field"><label for="fiName">Facility name</label><input type="text" id="fiName" required placeholder="e.g. Hope Drug Shop"></div>
       <div class="field"><label for="fiSlogan">Slogan / motto <span class="label-opt">(optional)</span></label><input type="text" id="fiSlogan" placeholder="e.g. Your Health, Our Priority"></div>
       <div class="form-grid cols-2">
-        <div class="field"><label for="fiLocation">Location</label><input type="text" id="fiLocation" required placeholder="e.g. Kamukuzi, Mbarara"></div>
-        <div class="field"><label for="fiContact">Phone</label><input type="tel" id="fiContact" inputmode="tel" required placeholder="07XX XXX XXX"></div>
+        <div class="field"><label for="fiLocation">Location <span class="label-opt">(optional)</span></label><input type="text" id="fiLocation" placeholder="e.g. Kamukuzi, Mbarara"></div>
+        <div class="field"><label for="fiContact">Phone <span class="label-opt">(optional)</span></label><input type="tel" id="fiContact" inputmode="tel" placeholder="07XX XXX XXX"></div>
       </div>
-      <div class="field"><label for="fiEmail">Facility email</label><input type="email" id="fiEmail" required autocomplete="email" placeholder="facility@example.com"><div class="field-hint">Required — used to identify your facility with REALITY HEALTH SYSTEM.</div></div>
+      <div class="field"><label for="fiEmail">Facility email</label><input type="email" id="fiEmail" required autocomplete="email" placeholder="facility@example.com"><div class="field-hint">Required — used to identify and recover your facility with REALITY HEALTH SYSTEM.</div></div>
       <div class="field"><label for="fiLogo">Facility logo <span class="label-opt">(optional)</span></label><input type="file" id="fiLogo" accept="image/*"></div>
-      <p class="xsmall subtle">${icon('shield')} Next you add your licence details and documents for verification.</p>
+      <p class="xsmall subtle">${icon('shield')} Licence details and documents are optional. You can add whatever you have now or later under Settings → Registration &amp; verification.</p>
       <button class="btn btn-lg" type="submit">Save &amp; continue ${icon('chevronRight')}</button>
     </form>
   `, { wide: true });
@@ -47,8 +47,8 @@ function attachFacilitySetupHandlers(){
     const email = document.getElementById('fiEmail').value.trim();
     const facilityType = document.getElementById('fiType').value;
     if(!facilityType){ showError('Choose the type of facility.'); return; }
-    if(!name || !location || !contact || !email){
-      showError('Facility name, location, phone and a facility email are required.');
+    if(!name || !email){
+      showError('Facility name and a facility email are required.');
       return;
     }
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){

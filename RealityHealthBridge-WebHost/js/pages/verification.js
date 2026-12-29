@@ -39,7 +39,7 @@ function settingsKycHtml(){
   const pct = Math.round((reqTotal - prog.missing.length) / reqTotal * 100);
   const by = k.reviewedBy ? ` by ${esc(k.reviewedBy)}` : '';
   const head = {
-    needed:    ['Finish registering your facility', isSuperAdmin() ? 'Add your licence details and documents, then submit them. You can use the app as soon as you submit; REALITY HEALTH SYSTEM then checks them.' : 'The super admin finishes this part.'],
+    needed:    ['Finish registering your facility', isSuperAdmin() ? 'Share any licence details or documents you have. Every item is optional, and you can submit now and add more later. You can use the app as soon as you submit; REALITY HEALTH SYSTEM then checks what you provided.' : 'The super admin finishes this part.'],
     submitted: ['Thank you, your details are with us', `Submitted ${esc(fmtDate(k.submittedAt))}. REALITY HEALTH SYSTEM is checking your documents; you can keep working meanwhile. ${isSuperAdmin() ? 'You can still correct something and submit again.' : ''}`],
     verified:  ['Your facility is verified', `Checked by REALITY HEALTH SYSTEM${k.reviewedAt ? ' on ' + esc(fmtDate(k.reviewedAt)) : ''}. Your licences stay on file under Stamp &amp; certificates; add renewed licences there each year.`],
     rejected:  ['Please correct your registration', 'REALITY HEALTH SYSTEM could not verify the facility yet. Fix what is asked below and submit again.'],
@@ -75,9 +75,9 @@ function kycFormHtml(d, typeId, docs, prog, st){
       <div class="form-grid cols-2">
         <div class="field span-all"><label for="kyType">Type of facility</label><select id="kyType">${facilityTypeOptionsHtml(typeId)}</select>
           <div class="field-hint">Changes the dashboard and the documents asked below. It is fixed once your facility is verified.</div></div>
-        ${f('licenceNo', 'Operating licence number', { ph:'As printed on your licence', hint:'The number on the licence you upload below.' })}
-        ${f('district', 'District', { ph:'e.g. Mbarara' })}
-        ${f('address', 'Physical address', { span:true, ph:'e.g. Plot 12, High Street, Kamukuzi ward', hint:'Plot, street, village or cell: enough for someone to find you.' })}
+        ${f('licenceNo', 'Operating licence number', { optional:true, ph:'As printed on your licence', hint:'The number on the licence you upload below, if available.' })}
+        ${f('district', 'District', { optional:true, ph:'e.g. Mbarara' })}
+        ${f('address', 'Physical address', { optional:true, span:true, ph:'e.g. Plot 12, High Street, Kamukuzi ward', hint:'Plot, street, village or cell: enough for someone to find you.' })}
         ${f('tin', 'TIN', { optional:true, ph:'URA tax identification number', mode:'numeric' })}
       </div>
     </section>
@@ -86,8 +86,8 @@ function kycFormHtml(d, typeId, docs, prog, st){
       <div class="card-header"><h2><span class="step-n">2</span> Person in charge</h2><span class="hint">The qualified person responsible for the facility</span></div>
       <label class="perm-tick"><input type="checkbox" id="kyIsMe" ${isMe ? 'checked' : ''}><span>That's me (${esc(me.fullName || session.username)})</span></label>
       <div class="form-grid cols-2">
-        ${f('inChargeName', 'Full name', { ph:'e.g. Jane Nakato' })}
-        <div class="field"><label for="ky_inChargeCadre">Cadre / qualification</label>
+        ${f('inChargeName', 'Full name', { optional:true, ph:'e.g. Jane Nakato' })}
+        <div class="field"><label for="ky_inChargeCadre">Cadre / qualification <span class="label-opt">(optional)</span></label>
           ${comboHtml({ id:'ky_inChargeCadre', name:'inChargeCadre', groups:CADRES, aliases:CADRE_ALIASES, extra:[], placeholder:'Type e.g. pharmacist, nurse, clinical officer', value:d.inChargeCadre || '' })}</div>
         ${f('inChargeRegNo', 'Professional registration / licence number', { optional:regOptional, ph:'From their council or board' })}
         ${f('inChargePhone', 'Phone', { optional:true, type:'tel', mode:'tel', ph:'07XX XXX XXX' })}
@@ -95,13 +95,13 @@ function kycFormHtml(d, typeId, docs, prog, st){
     </section>
 
     <section class="panel">
-      <div class="card-header"><h2><span class="step-n">3</span> Documents</h2><span class="hint">Clear photos or PDF, up to 2 MB each</span></div>
+      <div class="card-header"><h2><span class="step-n">3</span> Documents <span class="label-opt">(all optional)</span></h2><span class="hint">Clear photos or PDF, up to 2 MB each</span></div>
       <ul class="kyc-docs">${docs.map(kycDocSlotHtml).join('')}</ul>
     </section>
 
     <section class="panel kyc-submit">
       <div class="card-header"><h2><span class="step-n">4</span> ${st === 'submitted' ? 'Update your submission' : 'Submit for verification'}</h2></div>
-      ${prog.complete ? '' : `<div class="kyc-missing"><strong>Still needed:</strong><ul>${prog.missing.map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`}
+      <p class="small subtle">Every detail and document above is optional. Submit what you have; you can add or update information later.</p>
       <label class="perm-tick agree-tick"><input type="checkbox" id="kyConfirm"><span>I confirm that these details and documents are true and belong to this facility.</span></label>
       <button class="btn cta btn-lg" type="submit" ${prog.complete ? '' : 'disabled'}>${icon('shield')} ${st === 'submitted' ? 'Submit again' : st === 'rejected' ? 'Submit corrections' : 'Submit for verification'}</button>
       <p class="xsmall subtle mt-2">Works offline too: it is sent with the next sync. Your documents are seen only by REALITY HEALTH SYSTEM (${`<a href="${PRIVACY_URL}" target="_blank" rel="noopener">Privacy Policy</a>`}).</p>
@@ -208,7 +208,7 @@ function wireSettingsKyc(){
     e.preventDefault();
     const d = readDraft();
     const prog = kycProgress(d, facilityTypeId());
-    if(!prog.complete){ toast('Still needed: ' + prog.missing.join(', ') + '.', 'error'); return; }
+    if(!prog.complete){ toast('Choose the facility type before submitting.', 'error'); return; }
     if(!document.getElementById('kyConfirm').checked){ toast('Tick the box to confirm the details are true.', 'error'); return; }
     const btn = form.querySelector('[type=submit]');
     btn.classList.add('is-loading'); btn.disabled = true;

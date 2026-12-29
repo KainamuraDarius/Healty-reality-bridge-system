@@ -14,6 +14,7 @@ const FACILITY_TYPE_LABELS = [
     'dental'         => ['Dental clinic', 'clinic'],
     'eye'            => ['Eye clinic', 'clinic'],
     'medical_centre' => ['Medical centre / polyclinic', 'clinic'],
+    'laboratory'     => ['Laboratory / diagnostic centre', 'clinic'],
 ];
 const KYC_DOC_LABELS = [
     'operating_licence'     => 'Facility operating licence',

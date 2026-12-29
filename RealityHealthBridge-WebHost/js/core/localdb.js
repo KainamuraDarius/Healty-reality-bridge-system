@@ -6,7 +6,7 @@
 //
 // ROWS keeps an in-memory copy of every row so the app can read instantly. All writes go
 // to IndexedDB first, then ROWS is updated.
-const SYNC_TABLES = ['facilities','users','devices','products','stock_batches','sales','sale_items','sale_payments','adjustments','facility_documents'];
+const SYNC_TABLES = ['facilities','users','devices','products','stock_batches','sales','sale_items','sale_payments','adjustments','patients','clinical_visits','clinical_services','clinical_bills','clinical_bill_items','clinical_payments','clinical_documents','lab_tests','lab_orders','lab_order_items','lab_order_payments','expense_vouchers','payroll_records','wholesale_orders','vet_clients','vet_animals','vet_visits','facility_documents'];
 
 const ldb = new Dexie('rhb');
 ldb.version(1).stores({
@@ -23,6 +23,34 @@ ldb.version(1).stores({
 });
 // v2: the facility's operational certificates (pictures / PDFs).
 ldb.version(2).stores({ facility_documents: 'id, synced' });
+// v3: laboratory test catalogue, orders, price snapshots, and payments.
+ldb.version(3).stores({
+  lab_tests: 'id, synced, code, name, department, active',
+  lab_orders: 'id, synced, lab_no, patient_no, created_at, status',
+  lab_order_items: 'id, synced, order_id, test_id, specimen_status, result_status',
+  lab_order_payments: 'id, synced, order_id, paid_at'
+});
+// v4: clinical patient register, encounters, and issued documents.
+ldb.version(4).stores({
+  patients: 'id, synced, patient_no, full_name, phone, active',
+  clinical_visits: 'id, synced, patient_id, visit_no, visit_date, status',
+  clinical_documents: 'id, synced, patient_id, visit_id, doc_type, doc_no, status, issued_at',
+  clinical_services: 'id, synced, code, name, department, active',
+  clinical_bills: 'id, synced, patient_id, visit_id, bill_no, status, issued_at',
+  clinical_bill_items: 'id, synced, bill_id, service_id',
+  clinical_payments: 'id, synced, bill_id, paid_at'
+});
+// v5: issued expenditure vouchers with QR verification references.
+ldb.version(5).stores({ expense_vouchers: 'id, synced, voucher_no, expense_date, status' });
+// v6: restricted payroll records and verifiable payslips.
+ldb.version(6).stores({ payroll_records: 'id, synced, pay_period, employee_no, status' });
+// v7: separate wholesale order flow and veterinary client/animal/visit records.
+ldb.version(7).stores({
+  wholesale_orders: 'id, synced, order_no, order_date, status, customer_name',
+  vet_clients: 'id, synced, client_no, name, active',
+  vet_animals: 'id, synced, client_id, animal_no, name, species, active',
+  vet_visits: 'id, synced, visit_no, animal_id, visit_date, status'
+});
 
 const ROWS = {};   // table -> Map(id -> row)
 const RKEYS = {};  // table -> Map(id -> content fingerprint), to spot real changes
@@ -35,7 +63,7 @@ let _lastStamp = 0;
 // Columns that describe WHEN/WHERE a row was saved rather than WHAT it says.
 const ROW_META_FIELDS = new Set(['facility_id','device_id','created_at','updated_at','synced','server_seq','login_key','last_seen_at','sync_error','act_by','act_key']);
 // Rows whose changes must say who made them (checked by the server, see startSession()).
-const ACT_TABLES = new Set(['users','facilities','facility_documents']);
+const ACT_TABLES = new Set(['users','facilities','facility_documents','lab_tests','lab_order_items','clinical_visits','clinical_documents','clinical_services','clinical_bills','clinical_payments','expense_vouchers','payroll_records','wholesale_orders','vet_clients','vet_animals','vet_visits']);
 function stampActor(table, row){
   if(!ACT_TABLES.has(table)) return row;
   if(typeof session !== 'undefined' && session && session.ak && session.uid){ row.act_by = session.uid; row.act_key = session.ak; }
